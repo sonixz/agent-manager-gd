@@ -8056,7 +8056,7 @@ func _client_card(c: Dictionary, repos: Array) -> Control:
 	crow.add_child(te)
 	crow.add_child(_small("Copy", func() -> void:
 		DisplayServer.clipboard_set(line)
-		_toast("Copied: paste it in the tunnel's profile")))
+		_toast("Copied: paste it for the tunnel")))
 	v.add_child(crow)
 	return card
 

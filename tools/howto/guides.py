@@ -219,6 +219,61 @@ guide(
     [("The MCP server", "docs.html#mcp")])
 
 guide(
+    "chatgpt", "Let ChatGPT see and drive your agents", "Agents", 8,
+    "Connect ChatGPT to Agent Manager through OpenAI's tunnel: it reads your sessions, and if you let it, starts "
+    "agents of its own in the repositories you choose. No port is opened: a small program from OpenAI runs on your "
+    "computer and calls out. What ChatGPT reads goes to OpenAI and into your ChatGPT conversation. Tried in December "
+    "2026 with <code>tunnel-client</code> 0.0.21, a young program: OpenAI's screens change.",
+    ["The app open, with its engine in WSL",
+     "A ChatGPT account that offers <b>Add custom MCP server</b> (<a href=\"https://chatgpt.com/plugins\">"
+     "chatgpt.com/plugins</a>, the plus button)",
+     "An <a href=\"https://platform.openai.com/settings/organization/tunnels\">OpenAI Platform</a> organisation where "
+     "you may create a tunnel, and an API key of that organisation. It does not call any model: it proves to OpenAI "
+     "that your computer holds the tunnel. OpenAI advises a restricted key (Tunnels: Read and Use).",
+     "OpenAI's <code>tunnel-client</code> for Linux, from <a href=\"https://github.com/openai/tunnel-client/releases/latest\">"
+     "its releases</a> (<code>tunnel-client-…-linux-amd64</code>), checked against <code>SHA256SUMS.txt</code>"],
+    [("Open <b>◐ › Connect other tools</b> and scroll to <b>Clients from outside</b>. Name a client <i>ChatGPT</i>, "
+      "keep <b>◉ Reads</b>, and press <b>+ Make a client</b>.",
+      "Its card: a cloud, a tunnel and this computer, its level, <i>never called yet</i>. Under it, the command the "
+      "tunnel starts, with <b>Copy</b>. The client's key stays in Agent Manager's folder; no agent can read it, and "
+      "the line holds none."),
+     ("On <a href=\"https://platform.openai.com/settings/organization/tunnels\">platform.openai.com › Tunnels</a>, "
+      "create a tunnel (a name, your organisation and your ChatGPT workspace; leave <b>Restrict client network "
+      "access</b> off) and copy its id (<code>tunnel_…</code>). Then in a WSL terminal, in the folder where "
+      "<code>tunnel-client</code> is, paste these lines with your tunnel's id and the line you copied:",
+      "The terminal asks for your OpenAI key without showing it; it stays in that window. <code>doctor</code> ends "
+      "with <b>RESULT ok</b>, then <code>run</code> keeps going: leave the window open. It calls out to "
+      "api.openai.com and waits; nothing listens on the internet (its own page is on 127.0.0.1 only). With dotenvx, "
+      "<code>dotenvx run -- sh -c 'CONTROL_PLANE_API_KEY=\"$OPENAI_API_KEY\" ./tunnel-client run'</code> passes the key "
+      "from your <code>.env</code> instead.",
+      "read -rsp \"OpenAI API key: \" CONTROL_PLANE_API_KEY && echo && export CONTROL_PLANE_API_KEY\n"
+      "export CONTROL_PLANE_TUNNEL_ID=\"tunnel_PASTE_YOUR_ID\"\n"
+      "export MCP_COMMAND='PASTE THE LINE FROM AGENT MANAGER'\n"
+      "./tunnel-client doctor\n"
+      "./tunnel-client run"),
+     ("In ChatGPT, open <a href=\"https://chatgpt.com/plugins\">Plugins</a>, press the plus button, then <b>Add "
+      "custom MCP server</b>. Under <b>Connection</b> choose <b>Tunnel</b> and your tunnel; choose <b>No "
+      "authentication</b>, accept the warning, <b>Create as a plugin</b> and install it. In a conversation, type "
+      "<b>@</b>, pick it and ask: <span class=\"say\">Which of my agents are working right now?</span>",
+      "ChatGPT lists your sessions and reads a screen, secrets masked (••••). On its card the dots run through the "
+      "tunnel and the calls add up. <i>No authentication</i> is right here: the door is your tunnel, which only "
+      "your OpenAI organisation can serve, and Agent Manager checks the client's level on every call."),
+     ("When you want it to work, set the card to <b>▶ Drives</b>, tick the repositories where it may start "
+      "sessions, and choose the most it may do (<b>at most « edits »</b> by default). Then ask ChatGPT: "
+      "<span class=\"say\">Start a session in the website repository and have it fix the broken links.</span>",
+      "Its sessions are Claude Code or Codex, never a shell, in a group named after it; you approve what they ask, "
+      "as for any agent. It writes only to its own sessions, and in words (no slash command, no « ! » line), or to "
+      "one you lend it. <b>Remove…</b> cuts it at once; closing the terminal stops the tunnel too."),
+     ],
+    [("<code>doctor</code> says the key is refused.", "The key must belong to the organisation that owns the "
+      "tunnel, with the right to use tunnels."),
+     ("ChatGPT says the tool does not answer.", "The terminal where <code>run</code> runs was closed, or the app "
+      "is closed: start them again. The card's last call says whether anything came through."),
+     ("ChatGPT sees the sessions but cannot start one.", "Its level is <b>◉ Reads</b>, or no repository is ticked "
+      "for it, or it asked for a shell: the answer it got says which.")],
+    [("Clients from outside", "docs.html#mcp-clients"), ("Agent Manager's MCP server", "docs.html#mcp")])
+
+guide(
     "brain-document", "A session that documents itself in the Brain", "Second Brain", 4,
     "Start an agent that reads where the project stands in your Second Brain, then proposes your words, its decisions "
     "and a journal as it works.",

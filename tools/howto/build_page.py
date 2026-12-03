@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "public" / "assets" / "howto"
 PAGE = ROOT / "public" / "howto.html"
-VERSION = "2026-11-13l"
+VERSION = "2026-12-02a"
 
 spec = importlib.util.spec_from_file_location("guides", ROOT / "tools" / "howto" / "guides.py")
 guides = importlib.util.module_from_spec(spec)
@@ -38,10 +38,13 @@ def ready(g: dict) -> bool:
 
 def section(g: dict) -> str:
     n = len(g["steps"])
+    def paste(st: tuple) -> str:
+        """A step done outside the app (a terminal, another site) may carry the lines to paste, shown as they are."""
+        return f'<pre class="term paste"><code>{esc(st[2])}</code></pre>' if len(st) > 2 and st[2] else ""
     steps = "\n".join(f'''          <li>
-            <div class="step-text"><p class="do">{do}</p><p class="see">{see}</p></div>
-            <figure class="shot"><img src="assets/howto/{g['id']}/{i:02d}.webp" width="1280" height="800" loading="lazy" alt="{esc(g['title'])}, step {i} of {n}: {esc(plain(see))}"></figure>
-          </li>''' for i, (do, see) in enumerate(g["steps"], start=1))
+            <div class="step-text"><p class="do">{st[0]}</p>{paste(st)}<p class="see">{st[1]}</p></div>
+            <figure class="shot"><img src="assets/howto/{g['id']}/{i:02d}.webp" width="1280" height="800" loading="lazy" alt="{esc(g['title'])}, step {i} of {n}: {esc(plain(st[1]))}"></figure>
+          </li>''' for i, st in enumerate(g["steps"], start=1))
     needs = "".join(f"<li>{x}</li>" for x in g["needs"])
     trouble = "".join(f"<li><b>{q}</b> {a}</li>" for q, a in g["trouble"])
     docs = " · ".join(f'<a href="{h}">{esc(label)}</a>' for label, h in g["docs"])

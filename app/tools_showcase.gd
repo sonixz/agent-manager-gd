@@ -2320,6 +2320,43 @@ for i in range(600):
 			main._toast("Approved: Flaky tests carries on")
 			await wait(0.8)
 			await hshot(g, 4)
+		"howto-chatgpt":  # Loop 50: ChatGPT through OpenAI's tunnel (the tunnel itself is OpenAI's: here one call stands for it)
+			var g := "chatgpt"
+			await main.engine.call_api("POST", "/repos", {"url": "git@github.com:acme/acme-store.git", "local_path": code.path_join("acme-store")})
+			var gpt: Dictionary = await main.engine.call_api("POST", "/mcp-clients", {"name": "ChatGPT", "level": "read"})
+			var gid := str(gpt.get("id", ""))
+			main.set_view("connect")
+			await wait(2.0)
+			var sc: ScrollContainer = main.clients_box.get_parent().get_parent()
+			sc.scroll_vertical = 100000
+			await wait(0.6)
+			await hshot(g, 1)
+			main._toast("Copied: paste it for the tunnel")
+			await wait(0.4)
+			await hshot(g, 2)
+			var tok := FileAccess.get_file_as_string(OS.get_environment("AGMGD_HOME").path_join("mcp-clients/%s.token" % gid))
+			var http := HTTPRequest.new()
+			main.add_child(http)
+			for path in ["/client/whoami", "/client/sessions", "/client/sessions"]:
+				http.request("http://127.0.0.1:%d%s" % [main.engine.port, path], ["Authorization: Bearer " + tok])
+				await http.request_completed
+			http.queue_free()
+			await wait(6.5)   # the toast of step 2 has gone (it stays 6 s)
+			await main._load_clients()
+			await wait(0.3)
+			sc.scroll_vertical = 100000
+			await wait(0.9)
+			await hshot(g, 3)
+			var repos_r: Dictionary = await main.engine.call_api("GET", "/repos")
+			var rids: Array = (repos_r.get("repos", []) as Array).map(func(x: Dictionary) -> String: return str(x["id"]))
+			await main.engine.call_api("POST", "/mcp-clients/%s/set" % gid, {"level": "drive", "cap": "edits", "repos": rids.slice(0, 1)})
+			await main._load_clients()
+			await wait(0.5)
+			sc.scroll_vertical = 100000
+			await wait(0.6)
+			var c0: Dictionary = (main.clients_last.get("clients", []) as Array)[0]
+			report.append("howto chatgpt: %s %s cap %s calls %d repos %d" % [c0["name"], c0["level"], c0["cap"], int(c0.get("calls", 0)), (c0.get("repos", []) as Array).size()])
+			await hshot(g, 4)
 		"howto-agents":
 			var g := "agents"
 			var lead: Dictionary = await main.engine.call_api("POST", "/sessions", {"name": "Release lead", "tool": "claude", "cwd": code.path_join("orbit-api"), "group": "Orbit API", "brain": true})

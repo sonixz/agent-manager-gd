@@ -251,6 +251,7 @@ p { margin: 0 0 1em; }
 .steps .step-text::before { content: counter(step, decimal-leading-zero); display: block; font-family: var(--mono); color: var(--mint); font-weight: 700; margin-bottom: 6px; }
 .steps .do { margin: 0 0 10px; }
 .steps .see { color: var(--muted); margin: 0; padding-left: 12px; border-left: 2px solid var(--deep); }
+.steps .term.paste { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .78rem; margin: 0 0 12px; }
 .steps .shot { margin: 0; }
 .steps .shot img { aspect-ratio: 16 / 10; }
 @media (max-width: 860px) { .steps > li { grid-template-columns: 1fr; } }
