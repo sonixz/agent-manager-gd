@@ -336,5 +336,111 @@ class StopSessionTest(Loop51Base):
         self.assertEqual(ok["stopped"][0]["id"], parent["id"])
 
 
+class LendSessionTest(Loop51Base):
+    """51c: « rattacher/déléguer une session existante à un client externe autorisé par le propriétaire, sans nouveau
+    terminal, contexte conservé, accès révocable, concurrence et contrôle serveur, plafond de permissions inchangé »."""
+
+    def setUp(self):
+        super().setUp()
+        self.rid = self.repo()
+        self.c = self.s.mcp_clients.add("ChatGPT", level="drive", cap="edits", repos=[self.rid])
+
+    def work(self, level="edits", **kw):
+        return self.s.create("Work", "claude", "", repo=self.rid, level=level, **kw)
+
+    def test_lent_taken_written_given_back_taken_back_in_the_same_terminal(self):
+        w = self.work()
+        terminal = self.s.get(w["id"])["tmux"]
+        before = set(self.s.tmux.sessions())
+        (early,) = self.client(self.c["id"], [("send_to_session", {"id": w["id"], "text": "hello"})])
+        self.assertIn("only write to sessions you started", early["error"])            # not lent yet
+        self.s.lend(self.c["id"], w["id"])
+        self.assertEqual(self.s.get(w["id"])["lent"]["name"], "ChatGPT")
+        tools, (listed, not_taken, taken, sent, stop, inter, detached, after) = self.client(self.c["id"], [
+            ("list_delegations", {}),
+            ("send_to_session", {"id": w["id"], "text": "hello"}),
+            ("attach_session", {"id": w["id"]}),
+            ("send_to_session", {"id": w["id"], "text": "continue the plan, déjà"}),
+            ("stop_session", {"id": w["id"]}),
+            ("stop_session", {"id": w["id"], "mode": "interrupt"}),
+            ("detach_session", {"id": w["id"]}),
+            ("send_to_session", {"id": w["id"], "text": "again"})], list_tools=True)
+        self.assertTrue({"list_delegations", "attach_session", "detach_session"} <= set(tools))
+        self.assertEqual([x["id"] for x in listed["sessions"]], [w["id"]])
+        self.assertIn("take it first", not_taken["error"])
+        self.assertTrue(taken["lent"]["attached"])
+        self.assertEqual(sent, {"ok": True})
+        self.assertIn("never stopped", stop["error"])
+        self.assertEqual(inter["interrupted"], w["id"])
+        self.assertIn("given back", detached["note"])
+        self.assertIn("take it first", after["error"])
+        self.assertEqual(set(self.s.tmux.sessions()), before)                           # no new terminal
+        self.assertEqual(self.s.get(w["id"])["tmux"], terminal)
+        self.assertEqual(self.s.get(w["id"])["state"], "running")
+        self.assertEqual(self.s.get(w["id"])["level"], "edits")                         # its level unchanged
+        self.s.take_back(w["id"])
+        (gone, back) = self.client(self.c["id"], [("list_delegations", {}), ("attach_session", {"id": w["id"]})])
+        self.assertEqual(gone["sessions"], [])
+        self.assertIn("not lent to you", back["error"])
+
+    def test_one_writer_besides_the_owner_the_parent_agent_waits(self):
+        lead = self.s.create("Lead", "shell", self.tmp, level="edits")
+        (kid,) = self.agent(lead["id"], [("start_session", {"name": "Kid", "tool": "claude", "repo": self.rid})])
+        self.s.lend(self.c["id"], kid["id"])
+        self.client(self.c["id"], [("attach_session", {"id": kid["id"]})])
+        waits, nostop = self.agent(lead["id"], [("send_to_session", {"id": kid["id"], "text": "hi"}),
+                                                ("stop_session", {"id": kid["id"]})])
+        self.assertIn("lent to ChatGPT", waits["error"])
+        self.assertIn("lent to a client", nostop["error"])
+        self.client(self.c["id"], [("detach_session", {"id": kid["id"]})])
+        (again,) = self.agent(lead["id"], [("send_to_session", {"id": kid["id"], "text": "hi"})])
+        self.assertEqual(again, {"ok": True})
+
+    def test_what_the_owner_can_never_lend(self):
+        reader = self.s.mcp_clients.add("Reader", level="read")
+        w = self.work()
+        with self.assertRaisesRegex(ValueError, "only reads"):
+            self.s.lend(reader["id"], w["id"])
+        with self.assertRaisesRegex(ValueError, "never a shell"):
+            self.s.lend(self.c["id"], self.owner["id"])
+        loose = self.s.create("Elsewhere", "claude", self.tmp, level="edits")
+        with self.assertRaisesRegex(ValueError, "not ticked"):
+            self.s.lend(self.c["id"], loose["id"])
+        high = self.work(level="auto")
+        with self.assertRaisesRegex(PermissionError, "above your cap"):
+            self.s.lend(self.c["id"], high["id"])
+        self.s.lend(self.c["id"], w["id"])
+        with self.assertRaisesRegex(ValueError, "already lent"):
+            self.s.lend(self.c["id"], w["id"])
+        arch = self.work()
+        self.s.store.update(arch["id"], archived=1)
+        with self.assertRaisesRegex(ValueError, "archived"):
+            self.s.lend(self.c["id"], arch["id"])
+
+    def test_the_cap_is_checked_on_every_write_and_another_client_never_takes_it(self):
+        w = self.work()
+        other = self.s.mcp_clients.add("Other", level="drive", cap="auto", repos=[self.rid])
+        self.s.lend(self.c["id"], w["id"])
+        (theirs,) = self.client(other["id"], [("attach_session", {"id": w["id"]})])
+        self.assertIn("not lent to you", theirs["error"])
+        self.client(self.c["id"], [("attach_session", {"id": w["id"]})])
+        self.s.store.update(w["id"], level="auto")                                       # the owner raised it since
+        (refused,) = self.client(self.c["id"], [("send_to_session", {"id": w["id"], "text": "go"})])
+        self.assertIn("above your cap", refused["error"])
+
+    def test_removing_the_client_or_the_time_ends_the_loan(self):
+        w = self.work()
+        self.s.lend(self.c["id"], w["id"])
+        self.s.mcp_clients.revoke(self.c["id"])
+        self.s._loans_seen = (0.0, {})
+        self.assertIsNone(self.s.loan_of(w["id"]))
+        self.assertIsNone(self.s.get(w["id"])["lent"])
+        c2 = self.s.mcp_clients.add("ChatGPT2", level="drive", cap="edits", repos=[self.rid])
+        self.s.lend(c2["id"], w["id"], hours=1e-7)                                       # ends almost at once
+        import time
+        time.sleep(0.05)
+        self.assertIsNone(self.s.loan_of(w["id"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2103,6 +2103,9 @@ func _render_header() -> void:
 	if s and s.get("revived") is Dictionary:   # restart_session: which session brought it back, and when
 		var rv: Dictionary = s["revived"]
 		meta += "  ·  ↻ brought back by « %s » at %s" % [str(rv.get("by_name", "a session")), Time.get_time_string_from_unix_time(int(float(rv.get("at", 0))) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60).left(5)]
+	if s and s.get("lent") is Dictionary:   # Loop 51c: lent to a client from outside
+		var ln: Dictionary = s["lent"]
+		meta += "  ·  ⇄ lent to %s%s" % [str(ln.get("name", "a client")), " (it holds it)" if bool(ln.get("attached", false)) else ""]
 	if s and s.get("stopped") is Dictionary:   # Loop 51a: who stopped it, when and why (resume brings it back)
 		var st: Dictionary = s["stopped"]
 		meta += "  ·  ■ stopped by « %s » at %s" % [str(st.get("by_name", "")), Time.get_time_string_from_unix_time(int(float(st.get("at", 0))) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60).left(5)]
@@ -8003,6 +8006,7 @@ func _client_card(c: Dictionary, repos: Array) -> Control:
 			rl.add_child(_muted("none connected yet (Repos)"))
 		v.add_child(rl)
 		v.add_child(_client_profile(c))
+		v.add_child(_client_loans(c))
 	var line := str(c.get("command", ""))
 	var lh := _muted("The command the tunnel starts (its profile's mcp › commands › command):")
 	lh.add_theme_font_size_override("font_size", 12)
@@ -8110,6 +8114,53 @@ func _client_profile(c: Dictionary) -> Control:
 		if (kind[2] as Array).is_empty():
 			fl.add_child(_muted(kind[3]))
 		box.add_child(fl)
+	return box
+
+
+# Loop 51c: sessions lent to the client (it takes one to write to it; you take it back at any time)
+func _client_loans(c: Dictionary) -> Control:
+	var cid := str(c["id"])
+	var who := str(c["name"])
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	var lent: Array = c.get("lent", [])
+	var lent_ids := []
+	for loan in lent:
+		var sid := str(loan.get("session_id", ""))
+		lent_ids.append(sid)
+		var s := _session(sid)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var l := _muted("⇄ lent: « %s » · %s" % [str(s.get("name", sid)), "it holds it now" if bool(loan.get("attached", false)) else "not taken yet"])
+		l.add_theme_font_size_override("font_size", 12)
+		l.size_flags_horizontal = SIZE_EXPAND_FILL
+		row.add_child(l)
+		row.add_child(_small("Take back", func() -> void:
+			var res := await engine.call_api("POST", "/mcp-clients/%s/take-back" % cid, {"session": sid})
+			_toast(str(res["error"]) if res.has("error") else "« %s » taken back: %s no longer writes to it" % [str(s.get("name", sid)), who])
+			await _load_clients(), "Its next write is refused at once; the session keeps running"))
+		box.add_child(row)
+	var ticked: Array = c.get("repos", [])
+	var order := ["ask", "edits", "auto"]
+	var cap := order.find(str(c.get("cap", "edits")))
+	var pick := OptionButton.new()
+	pick.add_item("Lend a session…")
+	var ids := [""]
+	for s in sessions:
+		if str(s.get("tool", "")) in ["claude", "codex"] and str(s.get("repo_id", "")) in ticked and not bool(s.get("archived", false)) \
+				and str(s.get("role", "")) != "orchestrator" and s.get("sandbox") == null and not (str(s["id"]) in lent_ids) \
+				and order.find(str(s.get("level", "auto"))) <= cap and order.find(str(s.get("level", "auto"))) >= 0:
+			pick.add_item("« %s »" % str(s["name"]))
+			ids.append(str(s["id"]))
+	pick.tooltip_text = "Claude Code or Codex sessions in its repositories, at most its cap: it takes one and writes to it in words, in the same terminal"
+	pick.disabled = ids.size() == 1
+	pick.item_selected.connect(func(i: int) -> void:
+		if i == 0:
+			return
+		var res := await engine.call_api("POST", "/mcp-clients/%s/lend" % cid, {"session": ids[i]})
+		_toast(str(res["error"]) if res.has("error") else "Lent to %s: it can take it now (attach_session)" % who)
+		await _load_clients())
+	box.add_child(pick)
 	return box
 
 

@@ -134,6 +134,12 @@ CLIENT_DRIVE = [
                      "descendants": {"type": "string", "enum": ["refuse", "cascade"], "description": "sessions still running under it: refuse (default, they are listed) or cascade (they are stopped first, each kept)"}}, "required": ["id"]}},
     {"name": "send_to_session", "description": "Types a message into one of YOUR sessions (started by you) and presses Enter. Words only: no slash command, no line starting with « ! ».",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "text": {"type": "string"}}, "required": ["id", "text"]}},
+    {"name": "list_delegations", "description": "The sessions the owner lent you (already running, with their conversation): attach_session to take one, then send_to_session in words. The owner can take one back at any time.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "attach_session", "description": "Takes a session the owner lent you: no new terminal, its conversation and level stay. While you hold it, you write to it (send_to_session) and its parent agent waits. You may interrupt it (stop_session mode interrupt), never stop it.",
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
+    {"name": "detach_session", "description": "Gives back a session the owner lent you (it stays lent: you may take it again).",
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
     {"name": "wait_for_session", "description": "Waits (at most timeout_s, 240 by default) until a session stops working, then returns its state and screen (secrets masked). Call again if it timed out.",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "timeout_s": {"type": "integer", "minimum": 5, "maximum": 600}}, "required": ["id"]}},
 ]
@@ -281,6 +287,9 @@ def run_tool(eng, name, a):
             return target
         if not eng.me or target.get("parent") != eng.me:
             return {"error": "you may only write to sessions you started (start_session)"}
+        lent = target.get("lent") or {}
+        if lent.get("attached"):   # Loop 51c: one writer besides the owner
+            return {"error": f"this session is lent to {lent.get('name') or 'a client'} who holds it now: you write to it again once it is given back"}
         return eng.call("POST", f"/sessions/{sid}/send", {"text": str(a.get("text", ""))})
     if name == "wait_for_session":
         end = time.time() + min(900, max(5, int(a.get("timeout_s", 300))))
@@ -340,6 +349,10 @@ def client_tool(eng, name, a):
         body = {k: a[k] for k in ("name", "tool", "repo", "prompt", "worktree", "level", "model", "group", "document",
                                   "brain", "remote", "mcps", "expert") if k in a}
         return eng.call("POST", "/client/sessions", body)
+    if name == "list_delegations":
+        return eng.call("GET", "/client/delegations")
+    if name in ("attach_session", "detach_session"):
+        return eng.call("POST", f"/client/sessions/{sid}/{name.split('_')[0]}", {})
     if name == "stop_session":
         return eng.call("POST", f"/client/sessions/{sid}/stop", {"mode": str(a.get("mode", "stop")), "reason": str(a.get("reason", "")),
                                                                  "descendants": str(a.get("descendants", "refuse"))})

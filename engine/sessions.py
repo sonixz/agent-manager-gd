@@ -1054,6 +1054,7 @@ class Sessions:
                 "level_pending": rec["id"] in self._pending_level,
                 "revived": self._revived.get(rec["id"]),
                 "stopped": self._stopped_info(rec, state),
+                "lent": self._lent_info(rec["id"]),
                 "git_rights": self.git_rights(rec),
                 "access": self.access_of(rec), "extra_dirs": self.extra_dirs(rec),
                 "os_sandbox": bool(rec.get("os_sandbox")),
@@ -1260,6 +1261,18 @@ class Sessions:
             return snap["recs"][sid]
         return self.store.get(sid)
 
+    _loans_seen: tuple = (0.0, {})
+
+    def _lent_info(self, sid: str) -> dict | None:
+        """Loop 51c: the client a session is lent to (read once a second for the whole list)."""
+        at, by_sid = self._loans_seen
+        if time.monotonic() - at > 1.0:
+            names = {c["id"]: c["name"] for c in self.mcp_clients.all()}
+            by_sid = {x["session_id"]: {"client": x["client_id"], "name": names.get(x["client_id"], ""), "attached": x["attached"],
+                                        "expires_at": x["expires_at"]} for x in self.mcp_clients.loans()}
+            self._loans_seen = (time.monotonic(), by_sid)
+        return by_sid.get(sid)
+
     @staticmethod
     def _stopped_info(rec: dict, state: str) -> dict | None:
         """Loop 51a: who stopped it, when and why, while it has not started again."""
@@ -1326,7 +1339,7 @@ class Sessions:
                 raise ValueError(f"the expert {name} needs secrets ({', '.join(e['secrets'])}): a client never gets one")
 
     # ---------------------------------------------------------------- Loop 50: MCP clients from outside (ChatGPT…)
-    CLIENT_BRIEF = ("id", "name", "tool", "grp", "state", "activity", "message", "level", "model", "branch", "client", "parent", "stopped")
+    CLIENT_BRIEF = ("id", "name", "tool", "grp", "state", "activity", "message", "level", "model", "branch", "client", "parent", "stopped", "lent")
 
     def known_secret_hashes(self) -> set:
         """SHA-256 of the owner's keys and vault values (never kept in clear), refreshed every 10 minutes in the
@@ -1431,10 +1444,86 @@ class Sessions:
         return {**self.client_view(self.get(rec["id"])), "profile": self.launch_profile(rec["id"]), "notes": notes}
 
     def client_owns(self, client: dict, sid: str) -> dict:
+        """Where a client may write: a session it started, or one the owner lent it that it has taken (Loop 51c),
+        while that session's level is still within its cap."""
         s = self.get(sid)
-        if client["level"] != "drive" or s.get("client") != client["id"]:
-            raise PermissionError("you may only write to sessions you started (start_session)")
-        return s
+        if client["level"] == "drive" and s.get("client") == client["id"]:
+            return s
+        loan = self.loan_of(sid)
+        if client["level"] == "drive" and loan and loan["client_id"] == client["id"]:
+            if not loan["attached"]:
+                raise PermissionError("this session is lent to you: take it first (attach_session)")
+            self._loan_within_cap(client, s)
+            return s
+        raise PermissionError("you may only write to sessions you started (start_session) or that the owner lent you (attach_session)")
+
+    # ---------------------------------------------------------------- Loop 51c: the owner lends a session to a client
+    # Owner, 2026-12-02: « rattacher/déléguer une session existante à un client externe autorisé par le propriétaire,
+    # sans nouveau terminal, contexte conservé, accès révocable, concurrence et contrôle serveur, plafond de
+    # permissions inchangé ». The session keeps its terminal, conversation and level; the client writes to it in words
+    # (like its own sessions); one writer besides the owner: its parent agent waits while the client holds it.
+    def loan_of(self, sid: str) -> dict | None:
+        return next(iter(self.mcp_clients.loans(sid=sid)), None)
+
+    @staticmethod
+    def _loan_within_cap(client: dict, s: dict) -> None:
+        lvl = s.get("level") or "auto"
+        if lvl not in LEVELS or level_rank(lvl) > level_rank(client["cap"]):
+            raise PermissionError(f"this session's level « {lvl} » is above your cap « {client['cap']} »: "
+                                  "the owner lowers it, or raises your cap, first")
+
+    def lend(self, cid: str, sid: str, hours: float = 0) -> dict:
+        """The owner lends a session to a client, within what the client may do: never more."""
+        client = self.mcp_clients.get(cid)
+        if client["level"] != "drive":
+            raise ValueError(f"{client['name']} only reads: make it « drives » first")
+        rec = self.store.get(sid)
+        if not rec:
+            raise KeyError(sid)
+        if rec.get("archived"):
+            raise ValueError("this session is archived")
+        if rec["tool"] not in ("claude", "codex"):
+            raise ValueError("a client drives Claude Code or Codex, never a shell")
+        if rec.get("role") == "orchestrator":
+            raise ValueError("the orchestrator is yours: it is never lent")
+        if self.sandboxes.by_session(sid):
+            raise ValueError("a session on a cloud machine is not lent (yet)")
+        if not rec.get("repo_id") or rec["repo_id"] not in client["repos"]:
+            raise ValueError(f"its repository is not ticked for {client['name']}: tick it in its card first")
+        self._loan_within_cap(client, self.get(sid))
+        loan = self.mcp_clients.lend(cid, sid, hours)
+        self._loans_seen = (0.0, {})
+        self._log(sid, {"lent_to": client["name"], "client": cid, "hours": hours})
+        return loan
+
+    def take_back(self, sid: str) -> dict:
+        n = self.mcp_clients.take_back(sid)
+        self._loans_seen = (0.0, {})
+        if n:
+            self._log(sid, {"taken_back": True})
+        return {"ok": True, "taken_back": n}
+
+    def client_attach(self, client: dict, sid: str, on: bool) -> dict:
+        if client["level"] != "drive":
+            raise PermissionError("this client may only read (level read)")
+        if on:
+            self._loan_within_cap(client, self.get(sid))
+        loan = self.mcp_clients.set_attached(client["id"], sid, on)
+        self._loans_seen = (0.0, {})
+        self._log(sid, {"by": "client:" + client["id"], "attached" if on else "detached": True})
+        return {**self.client_view(self.get(sid)), "lent": {"attached": loan["attached"], "expires_at": loan["expires_at"]},
+                "note": ("yours to write to (send_to_session), in words; the owner can take it back at any time" if on
+                         else "given back: its parent agent, if any, writes to it again")}
+
+    def client_loans(self, client: dict) -> list[dict]:
+        out = []
+        for loan in self.mcp_clients.loans(cid=client["id"]):
+            try:
+                out.append({**self.client_view(self.get(loan["session_id"])), "attached": loan["attached"],
+                            "expires_at": loan["expires_at"]})
+            except KeyError:
+                continue
+        return out
 
     def attach_command(self, sid: str) -> list[str]:
         """What a terminal runs to show this session (the app prefixes wsl.exe on Windows)."""
@@ -1535,7 +1624,7 @@ class Sessions:
         mine = {r["id"] for r in self.store.all() if r.get("client") == client["id"]}
         return sid in mine or bool(self._ancestors(sid) & mine)
 
-    def stoppable_by(self, sid: str, by: str = "", client: dict | None = None) -> dict:
+    def stoppable_by(self, sid: str, by: str = "", client: dict | None = None, mode: str = "stop") -> dict:
         """The session, when `by` (a session of Agent Manager) or `client` (from outside) may stop or interrupt it:
         an agent, its descendants; a client, the sessions it started and theirs. Otherwise why not."""
         rec = self.store.get(sid)
@@ -1553,9 +1642,18 @@ class Sessions:
             raise PermissionError("the orchestrator is the owner's: only the owner stops it")
         if self.sandboxes.by_session(sid):
             raise PermissionError("this session runs on a cloud machine: pause the machine (stop_machine) or ask the owner")
+        loan = self.loan_of(sid)
+        if by and loan and loan["attached"]:
+            raise PermissionError("this session is lent to a client who holds it now: the owner takes it back first")
         if client is not None:
             if client["level"] != "drive":
                 raise PermissionError("this client may only read (level read)")
+            if loan and loan["client_id"] == client["id"] and not self.client_reaches(client, sid):
+                if mode != "interrupt":
+                    raise PermissionError("a session lent to you may be interrupted, never stopped: give it back (detach_session)")
+                if not loan["attached"]:
+                    raise PermissionError("this session is lent to you: take it first (attach_session)")
+                return rec
             if not self.client_reaches(client, sid):
                 raise PermissionError("you may only stop sessions you started and the sessions they started; "
                                       "the owner stops the others in Agent Manager")
@@ -1590,7 +1688,7 @@ class Sessions:
         """stop_session (MCP). interrupt: Escape (Ctrl-C in a shell), the session keeps running. stop: its terminal
         ends, what it was doing is kept, resume brings it back on its conversation. A session with sessions still
         running under it is not stopped, unless descendants is « cascade »: then the deepest go first, each kept."""
-        rec = self.stoppable_by(sid, by, client)
+        rec = self.stoppable_by(sid, by, client, mode)
         if by:
             who, who_name = by, str((self.store.get(by) or {}).get("name", ""))
         else:

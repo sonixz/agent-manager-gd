@@ -193,16 +193,27 @@ def make_handler(sessions: Sessions, token: str):
                     import sys
                     from .sessions import AGENTS_MCP
                     cmd = shlex.join([sys.executable or "python3", AGENTS_MCP])   # what OpenAI's tunnel-client starts
-                    return self._reply(200, {"clients": [{**c, "command": f"{cmd} --client {c['id']}"} for c in sessions.mcp_clients.all()],
+                    return self._reply(200, {"clients": [{**c, "command": f"{cmd} --client {c['id']}",
+                                                          "lent": sessions.mcp_clients.loans(cid=c["id"])} for c in sessions.mcp_clients.all()],
                                              "folder": sessions.mcp_clients.folder})
                 if parts == ["mcp-clients"] and method == "POST":
                     b = self._body()
                     return self._reply(201, sessions.mcp_clients.add(str(b.get("name", "")), str(b.get("level", "read")),
                                                                      str(b.get("cap", "edits")), [str(x) for x in b.get("repos") or []]))
+                if len(parts) == 3 and parts[0] == "mcp-clients" and method == "POST" and parts[2] in ("lend", "take-back"):
+                    b = self._body()   # Loop 51c: the owner lends a session to a client, or takes it back
+                    try:
+                        if parts[2] == "lend":
+                            return self._reply(200, sessions.lend(parts[1], str(b.get("session", "")), float(b.get("hours", 0) or 0)))
+                        return self._reply(200, sessions.take_back(str(b.get("session", ""))))
+                    except KeyError:
+                        return self._reply(404, {"error": "no such client or session"})
                 if len(parts) == 3 and parts[0] == "mcp-clients" and method == "POST" and parts[2] in ("set", "revoke"):
                     try:
                         if parts[2] == "revoke":
-                            return self._reply(200, sessions.mcp_clients.revoke(parts[1]))
+                            out = sessions.mcp_clients.revoke(parts[1])
+                            sessions._loans_seen = (0.0, {})   # its loans end with it
+                            return self._reply(200, out)
                         b = self._body()
                         prof = b.get("profile")
                         if prof is not None:   # Loop 51b: MCP servers and experts it may use must exist
@@ -626,6 +637,8 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(200, {"repos": [{"id": r["id"], "name": r.get("name", "")} for r in mine]})
                 if parts == ["sessions"] and method == "POST":
                     return self._reply(201, sessions.client_start(client, self._body()))
+                if parts == ["delegations"] and method == "GET" and drive:   # Loop 51c
+                    return self._reply(200, {"sessions": sessions.client_loans(client)})
                 if len(parts) >= 2 and parts[0] == "sessions":
                     sid, action = parts[1], (parts[2] if len(parts) > 2 else "")
                     if method == "GET" and action == "":
@@ -633,6 +646,8 @@ def make_handler(sessions: Sessions, token: str):
                     if method == "GET" and action == "screen":
                         q = parse_qs(url.query)
                         return self._reply(200, {"text": sessions.client_screen(sid, int(q.get("lines", ["40"])[0]))})
+                    if method == "POST" and action in ("attach", "detach"):   # Loop 51c: a session the owner lent it
+                        return self._reply(200, sessions.client_attach(client, sid, action == "attach"))
                     if method == "POST" and action == "stop":   # Loop 51a: its sessions and theirs
                         b = self._body()
                         return self._reply(200, sessions.stop_by(sid, str(b.get("mode", "stop")), str(b.get("reason", "")),

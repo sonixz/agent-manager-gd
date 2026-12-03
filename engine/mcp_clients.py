@@ -51,6 +51,20 @@ CREATE TABLE IF NOT EXISTS mcp_clients (
 );
 """
 
+# Loop 51c: a session the owner lends to a client. One active loan per session; the client takes it (attach) to write
+# to it, gives it back (detach); the owner takes it back at any time (revoked_at), or it ends by itself (expires_at).
+DELEG_SCHEMA = """
+CREATE TABLE IF NOT EXISTS mcp_delegations (
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    granted_at REAL NOT NULL,
+    expires_at REAL NOT NULL DEFAULT 0,
+    revoked_at REAL NOT NULL DEFAULT 0,
+    attached_at REAL NOT NULL DEFAULT 0
+);
+"""
+
 # Loop 51b: the launch profile of a client's sessions. A new client gets DEFAULT_PROFILE; one made before Loop 51 has
 # none stored and keeps LEGACY_PROFILE (its Loop 50 behaviour) until the owner accepts the new defaults.
 DEFAULT_PROFILE = {"level": "", "brain": True, "document": True, "remote": True, "mcps": [], "experts": []}
@@ -67,6 +81,7 @@ class McpClients:
         self.folder = os.path.join(home, "mcp-clients")
         with closing(self._db()) as db, db:
             db.executescript(SCHEMA)
+            db.executescript(DELEG_SCHEMA)
             if "profile" not in {r[1] for r in db.execute("PRAGMA table_info(mcp_clients)")}:   # Loop 51b
                 db.execute("ALTER TABLE mcp_clients ADD COLUMN profile TEXT NOT NULL DEFAULT ''")
 
@@ -176,10 +191,54 @@ class McpClients:
                 db.execute("UPDATE mcp_clients SET profile = ? WHERE id = ?", (pj, cid))
         return self.get(cid)
 
+    # ---------------------------------------------------------------- Loop 51c: sessions lent by the owner
+    @staticmethod
+    def _loan_out(r: sqlite3.Row) -> dict:
+        d = dict(r)
+        d["attached"] = bool(d["attached_at"])
+        return d
+
+    def loans(self, cid: str = "", sid: str = "") -> list[dict]:
+        """The active loans (not taken back, not expired), of a client or of a session."""
+        q, args = "SELECT * FROM mcp_delegations WHERE revoked_at = 0 AND (expires_at = 0 OR expires_at > ?)", [time.time()]
+        if cid:
+            q, args = q + " AND client_id = ?", args + [cid]
+        if sid:
+            q, args = q + " AND session_id = ?", args + [sid]
+        with closing(self._db()) as db:
+            return [self._loan_out(r) for r in db.execute(q + " ORDER BY granted_at", args).fetchall()]
+
+    def lend(self, cid: str, sid: str, hours: float = 0) -> dict:
+        self.get(cid)
+        if self.loans(sid=sid):
+            raise ValueError("this session is already lent: take it back first")
+        lid = secrets.token_hex(5)
+        now = time.time()
+        with closing(self._db()) as db, db:
+            db.execute("INSERT INTO mcp_delegations (id, client_id, session_id, granted_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+                       (lid, cid, sid, now, now + float(hours) * 3600 if hours and float(hours) > 0 else 0))
+            return self._loan_out(db.execute("SELECT * FROM mcp_delegations WHERE id = ?", (lid,)).fetchone())
+
+    def take_back(self, sid: str, cid: str = "") -> int:
+        with closing(self._db()) as db, db:
+            q, args = "UPDATE mcp_delegations SET revoked_at = ? WHERE session_id = ? AND revoked_at = 0", [time.time(), sid]
+            if cid:
+                q, args = q + " AND client_id = ?", args + [cid]
+            return db.execute(q, args).rowcount
+
+    def set_attached(self, cid: str, sid: str, on: bool) -> dict:
+        loan = next(iter(self.loans(cid=cid, sid=sid)), None)
+        if not loan:
+            raise PermissionError("this session is not lent to you (list_delegations shows those that are)")
+        with closing(self._db()) as db, db:
+            db.execute("UPDATE mcp_delegations SET attached_at = ? WHERE id = ?", (time.time() if on else 0, loan["id"]))
+        return self.loans(cid=cid, sid=sid)[0]
+
     def revoke(self, cid: str) -> dict:
         self.get(cid)
         with closing(self._db()) as db, db:
             db.execute("UPDATE mcp_clients SET revoked = ? WHERE id = ?", (time.time(), cid))
+            db.execute("UPDATE mcp_delegations SET revoked_at = ? WHERE client_id = ? AND revoked_at = 0", (time.time(), cid))
         try:
             os.remove(self.token_path(cid))
         except OSError:
