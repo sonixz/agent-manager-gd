@@ -96,6 +96,8 @@ class Store:
                 db.execute("ALTER TABLE sessions ADD COLUMN client TEXT NOT NULL DEFAULT ''")
             if "brain_direct" not in cols:  # Loop 51d: its Brain key files its proposals without waiting (the owner's choice)
                 db.execute("ALTER TABLE sessions ADD COLUMN brain_direct INTEGER NOT NULL DEFAULT 0")
+            if "brain_parked" not in cols:  # Loop 51e: archived, its Brain key was taken back; one is made again on resume
+                db.execute("ALTER TABLE sessions ADD COLUMN brain_parked INTEGER NOT NULL DEFAULT 0")
             db.execute("CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)")   # Loop 51d
             if "stopped_at" not in cols:  # Loop 51a: who stopped it, when, why, and what it was doing (kept until it starts again)
                 db.execute("ALTER TABLE sessions ADD COLUMN stopped_at REAL NOT NULL DEFAULT 0")
@@ -154,7 +156,7 @@ class Store:
                                                             "brain_client", "remote_control", "brain_document", "level", "role", "model",
                                                             "git_push", "git_merge", "access", "extra_dirs", "os_sandbox", "secrets", "expert", "machines_auto", "mcps", "client",
                                                             "stopped_at", "stopped_by", "stopped_by_name", "stop_reason", "final_state",
-                                                            "brain_direct")}
+                                                            "brain_direct", "brain_parked")}
         if not allowed:
             return
         sets = ", ".join(f"{k} = :{k}" for k in allowed)

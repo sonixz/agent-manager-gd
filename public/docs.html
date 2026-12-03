@@ -394,7 +394,8 @@
         <ul>
           <li><b>A key per session</b>, named <i>Agent Manager · &lt;session&gt;</i>, at the « propose » level: it reads and
             searches the Brain; what it proposes waits for the Brain's archivist and your rules. The key is given at
-            launch only, through the Brain's own relay. A fork gets its own key; removing the session revokes it.</li>
+            launch only, through the Brain's own relay. A fork gets its own key; removing the session revokes it, and so does archiving it: an archived session holds
+            no key, and resuming it gives it a new one.</li>
           <li><b>Who proposed what</b>: the Brain's timeline names the session behind each change, and any change can be
             undone there.</li>
           <li><b>Sessions that document themselves</b> (<i>↳ Document this session in the Brain as it works</i>, Claude

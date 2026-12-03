@@ -504,5 +504,40 @@ class BrainTrustTest(Loop51Base):
         self.assertEqual(LEVEL, "propose_items")                          # never propose_changes
 
 
+
+class ArchivedKeyTest(Loop51Base):
+    """51e (owner, 2026-12-03): « oui, retire la clé d'une session archivée … pas de clé là »."""
+
+    def test_archive_takes_the_key_back_and_resume_makes_a_new_one(self):
+        self.s.set_brain_trust(True, confirmed=True)
+        d = self.s.create("Docs", "claude", self.tmp, document=True)
+        old = self.s.store.get(d["id"])["brain_client"]
+        self.assertTrue(old and self.brain.direct[old])
+        self.s.archive(d["id"])
+        rec = self.s.store.get(d["id"])
+        self.assertIn(old, self.brain.revoked)                            # it no longer works in the Brain
+        self.assertEqual((rec["brain_client"], rec["brain_direct"], rec["brain_parked"]), ("", 0, 1))
+        self.s.resume(d["id"])
+        rec = self.s.store.get(d["id"])
+        self.assertTrue(rec["brain_client"] and rec["brain_client"] != old)    # a new key, documenting as before
+        self.assertEqual((rec["brain_document"], rec["brain_parked"]), (1, 0))
+        self.assertTrue(self.brain.direct[rec["brain_client"]])           # the owner's trust, still on
+
+    def test_a_session_without_a_key_stays_without_and_the_brain_away_is_tried_again(self):
+        plain = self.s.create("Plain", "claude", self.tmp, brain=False)
+        self.s.archive(plain["id"])
+        self.s.resume(plain["id"])
+        self.assertEqual(self.s.store.get(plain["id"])["brain_client"], "")    # never one it did not have
+        d = self.s.create("Away", "claude", self.tmp)
+        cid = self.s.store.get(d["id"])["brain_client"]
+        self.brain.revoke = lambda c: False                                    # the Brain does not answer
+        self.s.archive(d["id"])
+        self.assertEqual(self.s.store.get(d["id"])["brain_client"], cid)      # kept, so it is tried again
+        del self.brain.revoke                                                  # back
+        self.assertEqual(self.s.park_archived_keys(force=True), 1)
+        self.assertEqual(self.s.store.get(d["id"])["brain_client"], "")
+        self.assertIn(cid, self.brain.revoked)
+
+
 if __name__ == "__main__":
     unittest.main()

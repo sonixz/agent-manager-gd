@@ -21,6 +21,8 @@ Newest first.
 - Second Brain keys say where their session comes from (« ChatGPT › Work #ab12cd »). Keys › Second Brain keys:
   « Documenting sessions file their journals and notes without waiting for you », off by default: new items only,
   never a change or a deletion; off again, taken back from every key.
+- An archived session holds no Second Brain key: archiving revokes it in the Brain (sessions archived before get theirs
+  revoked within ten minutes), and Resume gives it a new one, documenting as before.
 
 ### ChatGPT drives Agent Manager, through OpenAI's tunnel (Loop 50)
 - Clients from outside, in ◐ › Connect other tools: make one (ChatGPT), choose what it may do, copy the command for

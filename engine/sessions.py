@@ -1302,6 +1302,10 @@ class Sessions:
         tmux call. Before, it was two database calls and up to one tmux call per session."""
         self.check_wrapups()
         self.enforce_caps()
+        try:
+            self.park_archived_keys()
+        except Exception:
+            pass
         live = self.tmux.sessions()
         recs = self.store.all()
         self._once.snap = {"recs": {r["id"]: r for r in recs},
@@ -1634,6 +1638,8 @@ class Sessions:
         """Starts the tool again in the same session (fresh conversation); recreates the tmux session if it is gone."""
         self._revived.pop(sid, None)   # started again by the owner: no longer « brought back by » a session
         self._clear_stop(sid)
+        if not (self.store.get(sid) or {}).get("archived"):
+            self._unpark_brain_key(sid)
         d = self.get(sid)
         cmd = self.command_for(d)
         there = self._in_sandbox(d)
@@ -2193,7 +2199,8 @@ class Sessions:
             raise ValueError("not a conversation of this session")
         if d.get("archived"):
             self.store.update(sid, archived=0, archived_at=0)
-            d = self.get(sid)
+        self._unpark_brain_key(sid)
+        d = self.get(sid)
         self._launch(d, self.command_for(d, "resume", conv))
         return self.get(sid)
 
@@ -2298,7 +2305,46 @@ class Sessions:
             self._leave_sandbox(sb, sid)
         self.tmux.kill(self.tmux_name(sid))
         self.store.update(sid, archived=1, archived_at=time.time())
+        self._park_brain_key(sid)
         return self.get(sid)
+
+    # ---------------------------------------------------------------- Brain keys of archived sessions (Loop 51e)
+    def _park_brain_key(self, sid: str) -> bool:
+        """Loop 51e (owner, 2026-12-03: « oui, retire la clé d'une session archivée … pas de clé là »): an archived
+        session holds no Brain key. Its key is revoked in the Brain; the session remembers it had one (brain_parked),
+        so Resume makes it a new one, documenting as before. A key a cloud machine shares with other sessions is only
+        let go, not revoked. If the Brain does not answer, the key stays recorded and is tried again later."""
+        rec = self.store.get(sid) or {}
+        cid = rec.get("brain_client", "")
+        if not cid or not rec.get("archived"):
+            return False
+        shared = any(sb.get("brain_client") == cid and not sb.get("destroyed") for sb in self.sandboxes.all()) or \
+            any(r["id"] != sid and r.get("brain_client") == cid for a in (False, True) for r in self.store.all(archived=a))
+        if not shared:
+            if not (self.brain and self.brain.revoke(cid)):
+                return False
+        self.store.update(sid, brain_client="", brain_direct=0, brain_parked=1)
+        self._log(sid, {"by": "owner", "brain_key": "taken back (archived)"})
+        return True
+
+    _last_park = 0.0
+
+    def park_archived_keys(self, force: bool = False) -> int:
+        """At most every ten minutes: archived sessions that still hold a key (archived before Loop 51e, or the Brain
+        was away) give it back."""
+        if not self.brain or (not force and time.time() - self._last_park < 600):
+            return 0
+        self._last_park = time.time()
+        return sum(1 for r in self.store.all(archived=True) if r.get("brain_client") and self._park_brain_key(r["id"]))
+
+    def _unpark_brain_key(self, sid: str) -> None:
+        """Resume of a session archived with a key: it gets a new one (named as before), and the owner's trust if on."""
+        rec = self.store.get(sid) or {}
+        if not rec.get("brain_parked") or rec.get("brain_client"):
+            return
+        self.store.update(sid, brain_parked=0)
+        self._connect_brain(rec)
+        self._trust_key(sid)
 
     def history(self, query: str = "") -> list[dict]:
         return [{**r, "tool_label": TOOLS.get(r["tool"], {}).get("label", r["tool"])} for r in self.store.history(query)]
