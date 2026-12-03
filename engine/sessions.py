@@ -184,6 +184,9 @@ class Sessions:
         self.vault = Vault(self.home, self.keys_store)   # named secrets, given session by session (Loop 39)
         from .mcp_catalog import McpCatalog
         self.mcp = McpCatalog(store.path)   # Loop 49a: the owner's MCP servers, ticked session by session
+        from .mcp_clients import McpClients
+        self.mcp_clients = McpClients(store.path, self.home)   # Loop 50: clients from outside (ChatGPT), each with a level
+        self._known = (0.0, set())   # SHA-256 of the owner's secret values, to mask them in what a client reads
         self._tickets: dict[str, tuple[str, float]] = {}  # single-use tickets a session's launcher trades for its secrets
         self._tickets_lock = threading.Lock()
         from .sandboxes import Sandboxes
@@ -562,7 +565,8 @@ class Sessions:
         access, cwd = self.access_of(rec), os.path.abspath(os.path.expanduser(rec["cwd"]))
         dirs = self.extra_dirs(rec)
         fs: dict = {"denyRead": ["~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gh", os.path.join(os.path.abspath(self.home), "keys"),
-                                 os.path.join(os.path.abspath(self.home), "runtime")]}
+                                 os.path.join(os.path.abspath(self.home), "runtime"),
+                                 os.path.join(os.path.abspath(self.home), "mcp-clients")]}
         if access in ("contained", "readonly"):
             fs["denyRead"].append("~/")   # its home is closed; its folder and extra folders are opened again below
             fs["allowRead"] = [cwd] + [d["path"] for d in dirs]
@@ -596,7 +600,9 @@ class Sessions:
         paths = ["~/.ssh/**", "~/.aws/**", "~/.gnupg/**", "~/.config/gh/**", "**/.env", "**/.env.keys", "**/.env.local",
                  "/" + os.path.join(os.path.abspath(self.home), "keys") + "/**",
                  # the engine's API token: with it an agent could call the app's own routes (change its level, Loop 27)
-                 "/" + os.path.join(os.path.abspath(self.home), "runtime") + "/**"]
+                 "/" + os.path.join(os.path.abspath(self.home), "runtime") + "/**",
+                 # Loop 50: the tokens of MCP clients from outside (ChatGPT): with one an agent would be that client
+                 "/" + os.path.join(os.path.abspath(self.home), "mcp-clients") + "/**"]
         if self.brain and getattr(self.brain, "home", ""):
             for sub in ("runtime", "mcp"):
                 paths.append("/" + os.path.join(os.path.abspath(self.brain.home), sub) + "/**")
@@ -1252,6 +1258,85 @@ class Sessions:
         if not rec:
             raise KeyError(sid)
         return self.describe(rec)
+
+    # ---------------------------------------------------------------- Loop 50: MCP clients from outside (ChatGPT…)
+    CLIENT_BRIEF = ("id", "name", "tool", "grp", "state", "activity", "message", "level", "model", "branch", "client")
+
+    def known_secret_hashes(self) -> set:
+        """SHA-256 of the owner's keys and vault values (never kept in clear), refreshed every 10 minutes in the
+        background: what a client reads is masked with what is known so far."""
+        at, known = self._known
+        if time.time() - at > 600:
+            self._known = (time.time(), known)
+
+            def work() -> None:
+                from .keys import SLOTS
+                from .mcp_clients import _sha
+                vals = set()
+                for get, names in ((self.keys_store.get, list(SLOTS)), (self.vault.get, self.vault.names())):
+                    for n in names:
+                        try:
+                            v = (get(n) or "").strip()
+                        except Exception:  # a key that cannot be read is simply not known
+                            continue
+                        if len(v) >= 8:
+                            vals.add(_sha(v))
+                self._known = (time.time(), vals)
+            threading.Thread(target=work, daemon=True).start()
+        return known
+
+    def client_view(self, s: dict) -> dict:
+        from .mcp_clients import mask
+        known = self.known_secret_hashes()
+        out = {k: s.get(k) for k in self.CLIENT_BRIEF}
+        out["message"] = mask(str(out.get("message") or ""), known)
+        return out
+
+    def client_screen(self, sid: str, lines: int = 40) -> str:
+        from .mcp_clients import mask
+        return mask(self.preview(sid, max(5, min(200, int(lines)))), self.known_secret_hashes())
+
+    @staticmethod
+    def client_text(text: str) -> str:
+        """What a client may type: plain text only. No control characters (an escape sequence presses keys: modes,
+        approvals), no slash command, no « ! » line (Claude Code runs it in a shell without asking)."""
+        text = "".join(c for c in str(text or "") if c in "\n\t" or (ord(c) >= 32 and ord(c) != 127 and not 0x80 <= ord(c) < 0xA0))
+        text = text.strip()
+        if not text:
+            raise ValueError("an empty message")
+        if len(text) > 8000:
+            raise ValueError("a message of at most 8000 characters")
+        if text.startswith("/"):
+            raise ValueError("no slash command from a client: write what to do in words")
+        if any(line.lstrip().startswith("!") for line in text.splitlines()):
+            raise ValueError("no line starting with « ! » (a shell command): write what to do in words")
+        return text
+
+    def client_start(self, client: dict, a: dict) -> dict:
+        """A session started by a drive client: Claude Code or Codex, in a repository ticked for it, at most its cap."""
+        if client["level"] != "drive":
+            raise PermissionError("this client may only read (level read)")
+        tool = str(a.get("tool") or "claude")
+        if tool not in ("claude", "codex"):
+            raise ValueError("a client starts Claude Code (claude) or Codex (codex), never a shell")
+        repo = str(a.get("repo") or "")
+        if not repo or repo not in client["repos"]:
+            raise PermissionError("a repository ticked for this client is needed (list_repos)")
+        level = str(a.get("level") or client["cap"])
+        if level not in LEVELS or level_rank(level) > level_rank(client["cap"]):
+            level = client["cap"]
+        first = self.client_text(a["prompt"]) if str(a.get("prompt") or "").strip() else ""
+        rec = self.create(str(a.get("name") or "")[:60], tool, "", grp=str(a.get("group") or client["name"])[:40],
+                          repo=repo, worktree=bool(a.get("worktree", False)), level=level,
+                          model=str(a.get("model") or ""), document=bool(a.get("document", False)), first=first)
+        self.store.update(rec["id"], client=client["id"], level=level)
+        return self.get(rec["id"])
+
+    def client_owns(self, client: dict, sid: str) -> dict:
+        s = self.get(sid)
+        if client["level"] != "drive" or s.get("client") != client["id"]:
+            raise PermissionError("you may only write to sessions you started (start_session)")
+        return s
 
     def attach_command(self, sid: str) -> list[str]:
         """What a terminal runs to show this session (the app prefixes wsl.exe on Windows)."""

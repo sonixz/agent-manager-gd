@@ -66,6 +66,8 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(200, sessions.redeem_ticket(str(self._body().get("ticket", ""))))
                 except (PermissionError, ValueError, json.JSONDecodeError):
                     return self._reply(403, {"error": "no such ticket"})
+            if parts and parts[0] == "client":   # Loop 50: a client from outside, with its own token and level
+                return self._client(method, parts[1:], url)
             if not self._authorised():
                 return self._reply(401, {"error": "unauthorised"})
             try:
@@ -185,6 +187,27 @@ def make_handler(sessions: Sessions, token: str):
                         return self._reply(200, {"servers": sessions.mcp.all()})
                     except KeyError:
                         return self._reply(404, {"error": "no such MCP server"})
+                # Loop 50: the clients of Agent Manager's MCP from outside (ChatGPT through OpenAI's tunnel), each with a level
+                if parts == ["mcp-clients"] and method == "GET":
+                    import shlex
+                    import sys
+                    from .sessions import AGENTS_MCP
+                    cmd = shlex.join([sys.executable or "python3", AGENTS_MCP])   # what OpenAI's tunnel-client starts
+                    return self._reply(200, {"clients": [{**c, "command": f"{cmd} --client {c['id']}"} for c in sessions.mcp_clients.all()],
+                                             "folder": sessions.mcp_clients.folder})
+                if parts == ["mcp-clients"] and method == "POST":
+                    b = self._body()
+                    return self._reply(201, sessions.mcp_clients.add(str(b.get("name", "")), str(b.get("level", "read")),
+                                                                     str(b.get("cap", "edits")), [str(x) for x in b.get("repos") or []]))
+                if len(parts) == 3 and parts[0] == "mcp-clients" and method == "POST" and parts[2] in ("set", "revoke"):
+                    try:
+                        if parts[2] == "revoke":
+                            return self._reply(200, sessions.mcp_clients.revoke(parts[1]))
+                        b = self._body()
+                        return self._reply(200, sessions.mcp_clients.set(parts[1], b.get("level") or None, b.get("cap") or None,
+                                                                         None if b.get("repos") is None else [str(x) for x in b["repos"]]))
+                    except KeyError:
+                        return self._reply(404, {"error": "no such client"})
                 # the secrets vault (Loop 39): names, notes, dates and the journal; a value goes in, never out
                 if parts == ["secrets"] and method == "GET":
                     return self._reply(200, sessions.vault.all())
@@ -568,6 +591,46 @@ def make_handler(sessions: Sessions, token: str):
                 return self._reply(400, {"error": str(e)})
             except RuntimeError as e:
                 return self._reply(500, {"error": str(e)})
+
+        def _client(self, method: str, parts: list, url) -> None:
+            """Loop 50: the routes a client from outside may call, by its level; nothing else of the API."""
+            client = sessions.mcp_clients.authenticate(self.headers.get("Authorization", ""))
+            if not client:
+                return self._reply(401, {"error": "unauthorised"})
+            drive = client["level"] == "drive"
+            try:
+                if parts == ["whoami"] and method == "GET":
+                    return self._reply(200, {k: client[k] for k in ("id", "name", "level", "cap")})
+                if parts == ["sessions"] and method == "GET":
+                    return self._reply(200, {"sessions": [sessions.client_view(s) for s in sessions.list()]})
+                if parts == ["experts"] and method == "GET":
+                    st = sessions.experts.state()
+                    return self._reply(200, {"experts": [{"name": e["name"], "title": e.get("title", ""), "tool": e.get("tool", "")}
+                                                         for e in st.get("experts", [])]})
+                if parts == ["repos"] and method == "GET":   # only those ticked for it
+                    mine = [r for r in sessions.repos.all() if r["id"] in client["repos"]] if drive else []
+                    return self._reply(200, {"repos": [{"id": r["id"], "name": r.get("name", "")} for r in mine]})
+                if parts == ["sessions"] and method == "POST":
+                    return self._reply(201, sessions.client_view(sessions.client_start(client, self._body())))
+                if len(parts) >= 2 and parts[0] == "sessions":
+                    sid, action = parts[1], (parts[2] if len(parts) > 2 else "")
+                    if method == "GET" and action == "":
+                        return self._reply(200, sessions.client_view(sessions.get(sid)))
+                    if method == "GET" and action == "screen":
+                        q = parse_qs(url.query)
+                        return self._reply(200, {"text": sessions.client_screen(sid, int(q.get("lines", ["40"])[0]))})
+                    if method == "POST" and action == "send":
+                        sessions.client_owns(client, sid)
+                        sessions.send(sid, sessions.client_text(str(self._body().get("text", ""))))
+                        return self._reply(200, {"ok": True})
+                return self._reply(404 if drive or method == "GET" else 403,
+                                   {"error": "not found" if drive or method == "GET" else "this client may only read (level read)"})
+            except KeyError:
+                return self._reply(404, {"error": "no such session"})
+            except PermissionError as e:
+                return self._reply(403, {"error": str(e)})
+            except (ValueError, json.JSONDecodeError) as e:
+                return self._reply(400, {"error": str(e)})
 
         def _sandbox_brain(self, method: str, parts: list) -> None:
             """The Brain for a sandbox, through its reverse tunnel. Authenticated by the sandbox's own secret (in its

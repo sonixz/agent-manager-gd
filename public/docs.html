@@ -445,6 +445,23 @@
           <b>◐ › Connect other tools</b> gives the command to plug the same server into Claude Code, Codex or any MCP
           client outside the app; such a tool can list, read and start sessions, never type into one or approve.</p>
 
+        <h2 id="mcp-clients">Clients from outside: ChatGPT</h2>
+        <p>A tool that runs elsewhere can reach Agent Manager through a tunnel, the way the Second Brain lets ChatGPT read
+          it: OpenAI's <code>tunnel-client</code> runs on this computer, calls <code>api.openai.com</code> over HTTPS for the
+          requests ChatGPT queues (no port is opened, nothing comes in), and passes them to the command of a <b>client</b>
+          made in <b>◐ › Connect other tools › Clients from outside</b>. In ChatGPT the server is added with Connection
+          « Tunnel » and « No authentication »: the tunnel belongs to your OpenAI organization, and the client's level is
+          checked by the engine on every call. What ChatGPT reads goes through OpenAI.</p>
+        <table>
+          <tr><th>Level</th><th>Tools</th><th>Limits</th></tr>
+          <tr><td>◉ Reads</td><td><code>list_sessions</code>, <code>session_status</code>, <code>read_screen</code>, <code>list_experts</code></td><td>screens and messages with secrets masked (••••): your keys and the vault's values, and the usual shapes of keys and tokens; best effort</td></tr>
+          <tr><td>▶ Drives</td><td>those, and <code>list_repos</code>, <code>start_session</code> (with a first message), <code>send_to_session</code>, <code>wait_for_session</code></td><td>Claude Code or Codex only, never a shell; only in the repositories you tick for it; at most the level you choose (ask, edits or auto; edits by default); writes only to the sessions it started, in words: no slash command, no « ! » line, no control keys. No cloud machine, no port, no expert's secrets.</td></tr>
+        </table>
+        <p>Each client has its own key, written in Agent Manager's folder (<code>mcp-clients/</code>, readable by you only and
+          closed to every agent) for the command the tunnel starts: <code>python3 …/engine/mcp_agents.py --client &lt;id&gt;</code>;
+          the engine keeps only its hash. The engine's own key never leaves its folder. Its sessions are in a group named
+          after it, and you approve what they ask as usual. <b>Remove…</b> deletes the key: its next call is refused.</p>
+
         <h2 id="mcp-servers">Your MCP servers</h2>
         <p><b>⌁ MCP</b>, in the top bar, holds the MCP servers you add for your agents (Agent Manager's own two,
           <code>agent-manager</code> and the Second Brain, are always there and not in this list). A server is added once:

@@ -20,6 +20,7 @@ const SecretWidgets := preload("res://scripts/secret_widgets.gd")
 const KeyWidgets := preload("res://scripts/key_widgets.gd")
 const McpView := preload("res://scripts/mcp_view.gd")
 const McpWidgets := preload("res://scripts/mcp_widgets.gd")
+const ClientWidgets := preload("res://scripts/client_widgets.gd")
 const ACT_KEYS := ["working", "approval", "waiting", "done", "idle", "exited", "missing"]
 
 var engine: EngineClient
@@ -174,6 +175,8 @@ var f_mcps_words: Label
 var f_first: LineEdit           # New session: its first message (an MCP server's prompt, like /mcp__loop0__start)
 var mcp_box: VBoxContainer      # the ⌁ MCP page (Loop 49a)
 var mcp_last: Array = []        # the servers as last read
+var clients_box: VBoxContainer  # Loop 50: clients from outside (ChatGPT…), on the Connect page
+var clients_last: Dictionary = {}
 var mcp_testing := {}           # name -> true while its Test runs
 var mcp_form_servers: Array = []  # the servers New session's boxes were made from
 var usage_box: VBoxContainer
@@ -2457,6 +2460,7 @@ func _layout_view() -> void:
 			content.add_child(_page(_shortcut_rows()))
 		"connect":
 			content.add_child(_page(_connect_rows()))
+			_load_clients()
 		"experts":
 			content.add_child(_experts_view())
 			if not exp_last.is_empty():
@@ -7888,4 +7892,149 @@ func _connect_rows() -> Array:
 		rows.append(_small("Copy", func() -> void:
 			DisplayServer.clipboard_set(txt)
 			_toast("Copied")))
+	rows.append(HSeparator.new())
+	rows.append(_title("Clients from outside: ChatGPT and others"))
+	rows.append(_wrap("A tool that runs elsewhere and reaches this computer through a tunnel, like ChatGPT through OpenAI's tunnel (tunnel-client): no port is opened, the tunnel calls out. Each client has its own key, kept in Agent Manager's folder for the command the tunnel starts, and a level the engine checks on every call. « Reads »: the sessions, their state and their screens, secrets masked. « Drives »: also starts Claude Code or Codex sessions of its own in the repositories you tick, at most the level you choose, and writes only to those; never a shell, a cloud machine or a port. Remove it and it is cut at once."))
+	clients_box = VBoxContainer.new()
+	clients_box.add_theme_constant_override("separation", 10)
+	clients_box.add_child(_muted("Reading the clients…"))
+	rows.append(clients_box)
 	return rows
+
+
+func _load_clients() -> void:
+	var r := await engine.call_api("GET", "/mcp-clients")
+	var repos := await engine.call_api("GET", "/repos")
+	if r.has("error"):
+		_toast(str(r["error"]))
+		return
+	clients_last = {"clients": r.get("clients", []), "repos": repos.get("repos", [])}
+	_render_clients()
+
+
+func _render_clients() -> void:
+	if clients_box == null or not is_instance_valid(clients_box) or view != "connect":
+		return
+	for c in clients_box.get_children():
+		clients_box.remove_child(c)
+		c.queue_free()
+	var list: Array = clients_last.get("clients", [])
+	for c in list:
+		clients_box.add_child(_client_card(c, clients_last.get("repos", [])))
+	if list.is_empty():
+		var none := _muted("No client yet. Make one below (ChatGPT, « reads » to begin), then put its line in the tunnel's profile.")
+		none.add_theme_color_override("font_color", AmTheme.col("FAINT"))
+		clients_box.add_child(none)
+	clients_box.add_child(_client_form())
+
+
+func _client_card(c: Dictionary, repos: Array) -> Control:
+	var cid := str(c["id"])
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", AmTheme.box(AmTheme.col("PANEL"), 10, AmTheme.col("BORDER"), 1, 8))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	card.add_child(v)
+	v.add_child(ClientWidgets.Card.new(c))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	v.add_child(row)
+	var level := OptionButton.new()
+	level.add_item("◉ Reads")
+	level.add_item("▶ Drives")
+	level.selected = 1 if str(c.get("level", "")) == "drive" else 0
+	level.tooltip_text = "What it may do: read the sessions, or also start and drive sessions of its own"
+	level.item_selected.connect(func(i: int) -> void:
+		var res := await engine.call_api("POST", "/mcp-clients/%s/set" % cid, {"level": ["read", "drive"][i]})
+		_toast(str(res["error"]) if res.has("error") else "%s now %s" % [str(c["name"]), ["reads", "drives"][i]])
+		await _load_clients())
+	row.add_child(level)
+	var cap := OptionButton.new()
+	for x in ["ask", "edits", "auto"]:
+		cap.add_item("at most « %s »" % x)
+	cap.selected = maxi(0, ["ask", "edits", "auto"].find(str(c.get("cap", "edits"))))
+	cap.disabled = str(c.get("level", "")) != "drive"
+	cap.tooltip_text = "The highest permission level of the sessions it starts (never « full »)"
+	cap.item_selected.connect(func(i: int) -> void:
+		var res := await engine.call_api("POST", "/mcp-clients/%s/set" % cid, {"cap": ["ask", "edits", "auto"][i]})
+		_toast(str(res["error"]) if res.has("error") else "Its sessions start at most at « %s »" % ["ask", "edits", "auto"][i])
+		await _load_clients())
+	row.add_child(cap)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(spacer)
+	row.add_child(_small("Remove…", func() -> void:
+		_confirm("Remove the client %s?\nIts key is deleted: its next call is refused. Sessions it started keep running; they are yours." % str(c["name"]), func() -> void:
+			await engine.call_api("POST", "/mcp-clients/%s/revoke" % cid, {})
+			_toast("%s removed" % str(c["name"]))
+			await _load_clients())))
+	if str(c.get("level", "")) == "drive":
+		var rl := HFlowContainer.new()
+		rl.add_theme_constant_override("h_separation", 10)
+		var head := _muted("Repositories where it may start sessions:")
+		head.add_theme_font_size_override("font_size", 12)
+		rl.add_child(head)
+		var ticked: Array = c.get("repos", [])
+		for r in repos:
+			var cb := CheckBox.new()
+			cb.text = str(r.get("name", r["id"]))
+			cb.add_theme_font_size_override("font_size", 12)
+			cb.button_pressed = str(r["id"]) in ticked
+			var rid := str(r["id"])
+			cb.toggled.connect(func(on: bool) -> void:
+				var now: Array = (c.get("repos", []) as Array).duplicate()
+				if on and not (rid in now):
+					now.append(rid)
+				elif not on:
+					now.erase(rid)
+				var res := await engine.call_api("POST", "/mcp-clients/%s/set" % cid, {"repos": now})
+				_toast(str(res["error"]) if res.has("error") else ("%s may start sessions in %s" if on else "%s no longer starts sessions in %s") % [str(c["name"]), cb.text])
+				await _load_clients())
+			rl.add_child(cb)
+		if repos.is_empty():
+			rl.add_child(_muted("none connected yet (Repos)"))
+		v.add_child(rl)
+	var line := str(c.get("command", ""))
+	var lh := _muted("The command the tunnel starts (its profile's mcp › commands › command):")
+	lh.add_theme_font_size_override("font_size", 12)
+	v.add_child(lh)
+	var crow := HBoxContainer.new()
+	crow.add_theme_constant_override("separation", 8)
+	var te := LineEdit.new()
+	te.text = line
+	te.editable = false
+	te.size_flags_horizontal = SIZE_EXPAND_FILL
+	te.add_theme_font_override("font", font)
+	crow.add_child(te)
+	crow.add_child(_small("Copy", func() -> void:
+		DisplayServer.clipboard_set(line)
+		_toast("Copied: paste it in the tunnel's profile")))
+	v.add_child(crow)
+	return card
+
+
+func _client_form() -> Control:
+	var form := HBoxContainer.new()
+	form.add_theme_constant_override("separation", 8)
+	var fname := LineEdit.new()
+	fname.placeholder_text = "name (like ChatGPT)"
+	fname.custom_minimum_size = Vector2(200, 0)
+	form.add_child(fname)
+	var flevel := OptionButton.new()
+	flevel.add_item("◉ Reads")
+	flevel.add_item("▶ Drives")
+	form.add_child(flevel)
+	var hint := _muted("")
+	hint.add_theme_font_size_override("font_size", 11)
+	form.add_child(_small("+ Make a client", func() -> void:
+		if fname.text.strip_edges() == "":
+			hint.text = "a name first"
+			return
+		var res := await engine.call_api("POST", "/mcp-clients", {"name": fname.text.strip_edges(), "level": ["read", "drive"][flevel.selected]})
+		if res.has("error"):
+			hint.text = str(res["error"])
+			return
+		_toast("Client %s made: copy its line for the tunnel" % str(res.get("name", "")))
+		await _load_clients()))
+	form.add_child(hint)
+	return form

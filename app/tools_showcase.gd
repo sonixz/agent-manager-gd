@@ -1566,6 +1566,26 @@ for i in range(600):
 			await wait(1.0)
 			report.append("experts: a skill read: %s" % (main.exp_reader != null and main.exp_reader.visible))
 			main.exp_reader.hide()
+		"clients":  # Loop 50: clients from outside (ChatGPT through OpenAI's tunnel), on the Connect page
+			var repos_r: Dictionary = await main.engine.call_api("GET", "/repos")
+			var rids: Array = (repos_r.get("repos", []) as Array).map(func(x: Dictionary) -> String: return str(x["id"]))
+			var gpt: Dictionary = await main.engine.call_api("POST", "/mcp-clients", {"name": "ChatGPT", "level": "drive", "cap": "edits", "repos": rids.slice(0, 1)})
+			await main.engine.call_api("POST", "/mcp-clients", {"name": "Claude Desktop", "level": "read"})
+			# one call, so its tunnel's dots travel in the picture
+			var tok := FileAccess.get_file_as_string(OS.get_environment("AGMGD_HOME").path_join("mcp-clients/%s.token" % str(gpt.get("id", ""))))
+			var http := HTTPRequest.new()
+			main.add_child(http)
+			http.request("http://127.0.0.1:%d/client/sessions" % main.engine.port, ["Authorization: Bearer " + tok])
+			await http.request_completed
+			http.queue_free()
+			main.set_view("connect")
+			await wait(2.0)
+			var sc: ScrollContainer = main.clients_box.get_parent().get_parent()
+			sc.scroll_vertical = 100000
+			await wait(0.6)
+			report.append("clients: %d drawn: %s" % [main.clients_last.get("clients", []).size(),
+				" | ".join((main.clients_last.get("clients", []) as Array).map(func(c: Dictionary) -> String: return "%s %s %s calls %d repos %d" % [c["name"], c["level"], c["cap"], int(c.get("calls", 0)), (c.get("repos", []) as Array).size()]))])
+			await shot("clients")
 		"mcp":  # Loop 49a: the owner's MCP servers (demo ones; a stand-in on this computer answers the live Test)
 			var res_dir := ProjectSettings.globalize_path("res://")
 			var fake := OS.create_process("python3", [res_dir.path_join("../tools/showcase/fake_mcp.py"), "18793"])

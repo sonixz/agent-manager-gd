@@ -5,6 +5,16 @@ Newest first.
 
 ## Unreleased: alpha
 
+### ChatGPT drives Agent Manager, through OpenAI's tunnel (Loop 50)
+- Clients from outside, in ◐ › Connect other tools: make one (ChatGPT), choose what it may do, copy the command for
+  OpenAI's tunnel (`tunnel-client`). No port is opened. The Second Brain's model: its own key, a level the engine
+  checks on every call, removed in one click.
+- « Reads »: sessions, their state and their screens, with secrets masked. « Drives »: also starts Claude Code or
+  Codex sessions of its own, only in the repositories you tick, at most the level you choose (edits by default), and
+  writes only to those, in words (no slash command, no « ! » line, no control keys). Never a shell, a cloud machine
+  or a port.
+- No agent can read a client's key.
+
 ### Experts that bring their MCP servers (Loop 49c)
 - An expert can start with MCP servers from ⌁ MCP, ticked in its editor and shown as chips on its card; launched, the
   session has them ticked. An expert whose server is gone says so and waits.

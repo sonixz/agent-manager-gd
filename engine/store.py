@@ -92,6 +92,8 @@ class Store:
                 db.execute("ALTER TABLE sessions ADD COLUMN machines_auto INTEGER NOT NULL DEFAULT 0")
             if "mcps" not in cols:  # Loop 49a: the owner's MCP servers ticked for this session, as JSON
                 db.execute("ALTER TABLE sessions ADD COLUMN mcps TEXT NOT NULL DEFAULT '[]'")
+            if "client" not in cols:  # Loop 50: the MCP client from outside (ChatGPT…) that started it: only it may write to it
+                db.execute("ALTER TABLE sessions ADD COLUMN client TEXT NOT NULL DEFAULT ''")
             gcols = {r[1] for r in db.execute("PRAGMA table_info(groups)")}
             if "level" not in gcols:  # a group's default level
                 db.execute("ALTER TABLE groups ADD COLUMN level TEXT NOT NULL DEFAULT ''")
@@ -133,7 +135,7 @@ class Store:
     def update(self, sid: str, **fields) -> None:
         allowed = {k: v for k, v in fields.items() if k in ("name", "grp", "archived", "archived_at", "cwd", "worktree",
                                                             "brain_client", "remote_control", "brain_document", "level", "role", "model",
-                                                            "git_push", "git_merge", "access", "extra_dirs", "os_sandbox", "secrets", "expert", "machines_auto", "mcps")}
+                                                            "git_push", "git_merge", "access", "extra_dirs", "os_sandbox", "secrets", "expert", "machines_auto", "mcps", "client")}
         if not allowed:
             return
         sets = ", ".join(f"{k} = :{k}" for k in allowed)
