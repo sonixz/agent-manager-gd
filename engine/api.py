@@ -387,6 +387,11 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(200, {"keys": sessions.brain_keys()})
                 if len(parts) == 4 and parts[:2] == ["brain", "keys"] and parts[3] == "revoke" and method == "POST":
                     return self._reply(200, sessions.revoke_brain_key(parts[2], bool(self._body().get("confirmed", False))))
+                if parts == ["brain", "trust"] and method == "GET":   # Loop 51d: the owner's choice, off by default
+                    return self._reply(200, sessions.brain_trust())
+                if parts == ["brain", "trust"] and method == "POST":
+                    b = self._body()
+                    return self._reply(200, sessions.set_brain_trust(bool(b.get("direct", False)), bool(b.get("confirmed", False))))
                 if parts == ["brain", "activity"] and method == "GET":
                     return self._reply(200, sessions.brain_activity())
                 if parts == ["brain"] and method == "GET":

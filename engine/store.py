@@ -94,6 +94,9 @@ class Store:
                 db.execute("ALTER TABLE sessions ADD COLUMN mcps TEXT NOT NULL DEFAULT '[]'")
             if "client" not in cols:  # Loop 50: the MCP client from outside (ChatGPT…) that started it: only it may write to it
                 db.execute("ALTER TABLE sessions ADD COLUMN client TEXT NOT NULL DEFAULT ''")
+            if "brain_direct" not in cols:  # Loop 51d: its Brain key files its proposals without waiting (the owner's choice)
+                db.execute("ALTER TABLE sessions ADD COLUMN brain_direct INTEGER NOT NULL DEFAULT 0")
+            db.execute("CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)")   # Loop 51d
             if "stopped_at" not in cols:  # Loop 51a: who stopped it, when, why, and what it was doing (kept until it starts again)
                 db.execute("ALTER TABLE sessions ADD COLUMN stopped_at REAL NOT NULL DEFAULT 0")
                 for col in ("stopped_by", "stopped_by_name", "stop_reason", "final_state"):
@@ -136,11 +139,22 @@ class Store:
             r = db.execute("SELECT * FROM sessions WHERE id = ?", (sid,)).fetchone()
         return dict(r) if r else None
 
+    # ---------------------------------------------------------------- the owner's settings (Loop 51d)
+    def setting(self, k: str, default: str = "") -> str:
+        with closing(self._db()) as db:
+            r = db.execute("SELECT v FROM settings WHERE k = ?", (k,)).fetchone()
+        return r["v"] if r else default
+
+    def set_setting(self, k: str, v: str) -> None:
+        with closing(self._db()) as db, db:
+            db.execute("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", (k, v))
+
     def update(self, sid: str, **fields) -> None:
         allowed = {k: v for k, v in fields.items() if k in ("name", "grp", "archived", "archived_at", "cwd", "worktree",
                                                             "brain_client", "remote_control", "brain_document", "level", "role", "model",
                                                             "git_push", "git_merge", "access", "extra_dirs", "os_sandbox", "secrets", "expert", "machines_auto", "mcps", "client",
-                                                            "stopped_at", "stopped_by", "stopped_by_name", "stop_reason", "final_state")}
+                                                            "stopped_at", "stopped_by", "stopped_by_name", "stop_reason", "final_state",
+                                                            "brain_direct")}
         if not allowed:
             return
         sets = ", ".join(f"{k} = :{k}" for k in allowed)

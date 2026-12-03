@@ -68,6 +68,7 @@
         <a href="#mcp">Agent Manager's MCP server</a>
         <a href="#orchestrator">The orchestrator</a>
         <a href="#repos">Repositories and their keys</a>
+        <a href="#brain-trust">Brain: filing without waiting</a>
         <a href="#remote-control">Remote Control</a>
         <a href="#sandboxes">Cloud machines and costs</a>
         <a href="#mcp-servers">Your MCP servers</a>
@@ -425,9 +426,10 @@
           <tr><td><code>destroy_machine</code>, <code>expose_machine</code></td><td>ask you to destroy one, or to bind one of its ports (<code>port</code>) to its public URL; wait for your answer</td><td>its own machines, on your approval</td></tr>
           <tr><td><code>stop_machine</code>, <code>start_machine</code>, <code>unexpose_machine</code>, <code>machine_status</code></td><td>pause, start again (within the budget), unbind its public URL, read one machine or a request</td><td>its own machines, at once</td></tr>
           <tr><td><code>list_experts</code></td><td>the experts: what they know, the tool, the secrets they need</td><td>the owner's experts</td></tr>
-          <tr><td><code>start_session</code></td><td>a child session: Claude Code, Codex or a shell; with <code>sandbox</code>, on that cloud sandbox's machine (never a new machine); with <code>expert</code>, as that expert (its secrets only if the parent holds them)</td><td>new, shown « ↳ parent »</td></tr>
+          <tr><td><code>start_session</code></td><td>a child session: Claude Code, Codex or a shell; with <code>sandbox</code>, on that cloud sandbox's machine (never a new machine); with <code>expert</code>, as that expert (its secrets only if the parent holds them); with <code>mcps</code>, MCP servers its own session has. It has Remote Control and documents itself when its parent does (<code>remote</code>, <code>document</code>: false to opt out). The answer's <code>profile</code> says what it really got</td><td>new, shown « ↳ parent »</td></tr>
+          <tr><td><code>stop_session</code></td><td><code>interrupt</code> (Escape: its turn stops, it keeps running) or <code>stop</code> (its terminal ends) with a <code>reason</code>. Nothing is deleted: what it was doing is kept, its conversation, record and Second Brain key stay, and its header says « ■ stopped by » whom, when and why; resume brings it back. With sessions still running under it, refused (they are listed) unless <code>descendants: cascade</code>, deepest first</td><td>the sessions it started and theirs; never itself, yours, the orchestrator, an archived one, one on a cloud machine, or one lent to a client who holds it</td></tr>
           <tr><td><code>restart_session</code></td><td>bring back a session that has ended or is gone, on its own conversation (or a fresh one with <code>fresh</code>); the session's header then says « ↻ brought back by » that session, and when</td><td>any session, yours too; never one that runs nor an archived one</td></tr>
-          <tr><td><code>send_to_session</code></td><td>write to a session</td><td>its own children only</td></tr>
+          <tr><td><code>send_to_session</code></td><td>write to a session</td><td>its own children only, and not while one is lent to a client who holds it</td></tr>
           <tr><td><code>wait_for_session</code></td><td>until a child is done or waits</td><td>its own children only</td></tr>
         </table>
         <p><b>Cloud machines for agents.</b> What costs money or faces the internet is asked, never done, by an agent:
@@ -455,12 +457,34 @@
         <table>
           <tr><th>Level</th><th>Tools</th><th>Limits</th></tr>
           <tr><td>◉ Reads</td><td><code>list_sessions</code>, <code>session_status</code>, <code>read_screen</code>, <code>list_experts</code></td><td>screens and messages with secrets masked (••••): your keys and the vault's values, and the usual shapes of keys and tokens; best effort</td></tr>
-          <tr><td>▶ Drives</td><td>those, and <code>list_repos</code>, <code>start_session</code> (with a first message), <code>send_to_session</code>, <code>wait_for_session</code></td><td>Claude Code or Codex only, never a shell; only in the repositories you tick for it; at most the level you choose (ask, edits or auto; edits by default); writes only to the sessions it started, in words: no slash command, no « ! » line, no control keys. No cloud machine, no port, no expert's secrets.</td></tr>
+          <tr><td>▶ Drives</td><td>those, and <code>my_profile</code>, <code>list_repos</code>, <code>start_session</code> (with a first message), <code>send_to_session</code>, <code>wait_for_session</code>, <code>stop_session</code>, <code>list_delegations</code>, <code>attach_session</code>, <code>detach_session</code></td><td>Claude Code or Codex only, never a shell; only in the repositories you tick for it; at most the level you choose (ask, edits or auto; edits by default); writes only to the sessions it started and those you lend it, in words: no slash command, no « ! » line, no control keys; stops only the sessions it started and theirs. No cloud machine, no port, no expert's secrets.</td></tr>
         </table>
         <p>Each client has its own key, written in Agent Manager's folder (<code>mcp-clients/</code>, readable by you only and
           closed to every agent) for the command the tunnel starts: <code>python3 …/engine/mcp_agents.py --client &lt;id&gt;</code>;
           the engine keeps only its hash. The engine's own key never leaves its folder. Its sessions are in a group named
-          after it, and you approve what they ask as usual. <b>Remove…</b> deletes the key: its next call is refused.</p>
+          after it, and you approve what they ask as usual. <b>Remove…</b> deletes the key: its next call is refused, and
+          the sessions you lent it are taken back.</p>
+        <p>The tunnel carries the calls; it proves nothing. Who the client is, is its key on this computer: with « No
+          authentication » on ChatGPT's side, whoever uses that connector in your ChatGPT account acts as the client. Its
+          level, cap, repositories and Remove are the fences.</p>
+        <h3 id="client-profile">What its sessions start with (Loop 51)</h3>
+        <p>A « drives » client's card says what its sessions start with, and you set it there: the level (its cap, or
+          lower), the Second Brain, <i>documents itself</i>, <b>Remote Control</b>, and the MCP servers and experts it may
+          give them (an expert that needs secrets never: a client holds none). These are its defaults and its ceiling: in
+          <code>start_session</code> it may turn something off (<code>remote</code>, <code>document</code>,
+          <code>brain</code>: false), never on beyond them; the answer's <code>profile</code> says what the session really
+          got and <code>notes</code> what was lowered. <code>my_profile</code> reads it. A client made now starts with the
+          Second Brain, documenting and Remote Control on; a client made before Loop 51 keeps what it had (no Remote
+          Control, no documenting) until you click <b>Use the new defaults</b>.</p>
+        <h3 id="client-lend">Lending it a session you already have</h3>
+        <p><b>Lend a session…</b> in its card lists your Claude Code and Codex sessions in the repositories ticked for it,
+          at most its cap. The client sees them (<code>list_delegations</code>), takes one (<code>attach_session</code>)
+          and writes to it in words, like its own: the same terminal, the same conversation, the same level. One writer
+          besides you: while it holds the session, the session's parent agent may not write to it nor stop it, until it is
+          given back (<code>detach_session</code>). It may interrupt a lent session, never stop it. Its cap is checked on
+          every write (a level you raised since is refused). <b>Take back</b> ends the loan at once; removing the client
+          ends all of them. The session's header says « ⇄ lent to » whom. Never a shell, the orchestrator, an archived
+          session or one on a cloud machine.</p>
 
         <h2 id="mcp-servers">Your MCP servers</h2>
         <p><b>⌁ MCP</b>, in the top bar, holds the MCP servers you add for your agents (Agent Manager's own two,
@@ -688,11 +712,22 @@
         <div class="note">To check access, use <code>git ls-remote origin</code> in the session. A bare
           <code>ssh -T git@github.com</code> ignores the session's key and shows your own account.</div>
 
+        <h2 id="brain-trust">Second Brain: filing without waiting (Loop 51)</h2>
+        <p>Each session gets its own Second Brain key; its name says where the session comes from: « ChatGPT › Work
+          #ab12cd » for a client's session, « Lead › Kid #ab12cd » for an agent's child, your session's name alone for
+          yours, so the Brain's timeline traces every proposal. What a session proposes waits for your approval in the
+          Brain. In <b>Keys › Second Brain keys</b>, <b>Documenting sessions file their journals and notes without waiting
+          for you</b> (off by default, confirmed when turned on) lets the keys of sessions started from then on that
+          document themselves file new items directly: the archivist still files them by your rules, and Undo works.
+          Never a change, a move or a deletion: their level stays « propose items ». Existing keys do not change; turned
+          off, it is taken back from every key at once. Such keys show « ⚡ files directly ».</p>
+
         <h2 id="remote-control">Remote Control</h2>
         <p>On by default for Claude Code: the session is started with Claude Code's own Remote Control under the name
           <i>Group · Session</i>, so you can follow and answer it from claude.ai/code or the Claude app. Its card shows
           <i>⇄ claude.ai</i>. It needs a Claude account with Remote Control; untick it for sessions that should stay on
-          this computer only.</p>
+          this computer only. An agent's child gets it when its parent has it (<code>remote: false</code> opts out); a
+          client's sessions get it when its card says so (<a href="#client-profile">what its sessions start with</a>).</p>
 
         <h2 id="sandboxes">Cloud machines and costs</h2>
         <p><b>☁ Cloud</b>, in the top bar, holds every cloud machine (ours, on Fly.io), the sandboxes and the machines

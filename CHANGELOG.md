@@ -5,6 +5,23 @@ Newest first.
 
 ## Unreleased: alpha
 
+### Sessions under control: what they start with, stopping, lending, filing in the Brain (Loop 51)
+- What a session starts with is said out loud. A client from outside has a launch profile in its card: level (at most
+  its cap), Second Brain, documenting, Remote Control, and the MCP servers and experts it may give its sessions. A call
+  may narrow it, never widen it, and `start_session` answers with what the session really got. New clients start with
+  Remote Control and documenting on; a client made before keeps what it had until you click « Use the new defaults ».
+  An agent's child documents itself when its parent does, and may get MCP servers its parent has.
+- `stop_session`, for agents (the sessions they started and theirs) and clients (the same): interrupt, or stop with a
+  reason. Nothing is deleted: what it was doing is kept, its conversation and Second Brain key stay, its header says who
+  stopped it, when and why, and resume brings it back. A session with sessions still running under it is not stopped
+  unless asked to cascade. Your own Stop keeps the same record.
+- Lend a session you already have to a client (« Lend a session… » in its card): it takes it (`attach_session`) and
+  writes to it in words, in the same terminal and conversation, at the same level; its parent agent waits meanwhile.
+  « Take back » ends it at once.
+- Second Brain keys say where their session comes from (« ChatGPT › Work #ab12cd »). Keys › Second Brain keys:
+  « Documenting sessions file their journals and notes without waiting for you », off by default: new items only,
+  never a change or a deletion; off again, taken back from every key.
+
 ### ChatGPT drives Agent Manager, through OpenAI's tunnel (Loop 50)
 - Clients from outside, in ◐ › Connect other tools: make one (ChatGPT), choose what it may do, copy the command for
   OpenAI's tunnel (`tunnel-client`). No port is opened. The Second Brain's model: its own key, a level the engine

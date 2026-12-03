@@ -137,6 +137,13 @@ class Brain:
         code, body = self.call("POST", "/mcp/clients", {"name": ("Agent Manager · " + session_name)[:60], "level": LEVEL})
         return str(body.get("id", "")) if code == 200 else ""
 
+    def set_direct(self, client_id: str, on: bool) -> bool:
+        """Loop 51d: a key's proposals filed by the archivist without waiting (on), or waiting for the owner (off).
+        Its level stays propose_items: new items only, never a change, a move or a deletion. The Brain's own route
+        (POST /mcp/clients/<id>/level with direct), owner-authenticated; nothing changes in the Brain's code."""
+        code, _ = self.call("POST", f"/mcp/clients/{client_id}/level", {"level": LEVEL, "direct": bool(on)})
+        return code == 200
+
     def revoke(self, client_id: str) -> bool:
         if not client_id:
             return False

@@ -573,6 +573,7 @@ func _build() -> void:
 	hb.add_child(header_brain)
 	header_state = Label.new()
 	header_state.add_theme_font_size_override("font_size", 13)
+	header_state.mouse_filter = Control.MOUSE_FILTER_PASS   # Loop 51a: its tooltip says why a session was stopped
 	hb.add_child(header_state)
 	view_btn = Button.new()
 	view_btn.name = "ViewBtn"
@@ -2106,11 +2107,6 @@ func _render_header() -> void:
 	if s and s.get("lent") is Dictionary:   # Loop 51c: lent to a client from outside
 		var ln: Dictionary = s["lent"]
 		meta += "  ·  ⇄ lent to %s%s" % [str(ln.get("name", "a client")), " (it holds it)" if bool(ln.get("attached", false)) else ""]
-	if s and s.get("stopped") is Dictionary:   # Loop 51a: who stopped it, when and why (resume brings it back)
-		var st: Dictionary = s["stopped"]
-		meta += "  ·  ■ stopped by « %s » at %s" % [str(st.get("by_name", "")), Time.get_time_string_from_unix_time(int(float(st.get("at", 0))) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60).left(5)]
-		if str(st.get("reason", "")) != "":
-			meta += ": " + str(st["reason"]).left(80)
 	header_meta.text = meta
 	var look := SessionCard.brain_look(brain_info(str(s.get("id", ""))), s and str(s.get("tool", "")) != "shell")
 	header_brain.visible = s and look[0] != ""
@@ -2124,6 +2120,14 @@ func _render_header() -> void:
 	var msg := str(s.get("message", ""))
 	var asks := str(s.get("activity", "")) == "waiting" and msg != ""
 	header_state.text = ("● asks you: " + msg.left(70)) if asks else (("● " + str(act[1]) if s else "") + (("  ·  " + msg.left(60)) if msg != "" and str(s.get("activity", "")) == "approval" else ""))
+	header_state.tooltip_text = ""
+	if s and s.get("stopped") is Dictionary:   # Loop 51a: who stopped it, when and why (resume brings it back)
+		var st: Dictionary = s["stopped"]
+		var when := Time.get_time_string_from_unix_time(int(float(st.get("at", 0))) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60).left(5)
+		var why := str(st.get("reason", ""))
+		var by := str(st.get("by_name", ""))
+		header_state.text = "■ stopped by %s at %s%s" % [by.left(16) + ("…" if by.length() > 16 else ""), when, (": " + why.left(22) + ("…" if why.length() > 22 else "")) if why != "" else ""]
+		header_state.tooltip_text = "Stopped by %s at %s.%s\nNothing was deleted: its conversation, its record and its Second Brain key stay." % [str(st.get("by_name", "")), when, (" Why: " + why) if why != "" else ""]
 	header_state.add_theme_color_override("font_color", act[0])
 	_sync_view_buttons()
 	var rb: Button = get_node("Root/MainCol/Header").find_child("ResumeBtn", true, false)
@@ -6024,6 +6028,7 @@ func _load_brain_keys() -> void:
 	if r.has("error"):
 		keys_list.add_child(_muted(str(r["error"])))
 		return
+	keys_list.add_child(await _brain_trust_row())
 	var keys: Array = r.get("keys", [])
 	var unused: Array = keys.filter(func(k): return str(k["used_by"]) == "")
 	keys_list.add_child(_muted("%d keys · %d in use · %d unused. A key in use goes away when its session or sandbox is removed." % [keys.size(), keys.size() - unused.size(), unused.size()]))
@@ -6048,7 +6053,7 @@ func _load_brain_keys() -> void:
 		n.text = str(k["name"]).trim_prefix("Agent Manager · ")
 		n.custom_minimum_size = Vector2(260, 0)
 		row.add_child(n)
-		var info := _muted(("used by " + used if used != "" else "unused") + "   ·   " + str(int(k.get("calls", 0) if k.get("calls") != null else 0)) + " calls" + ("   ·   last seen " + str(k["last_seen"]).substr(0, 16).replace("T", " ") if k.get("last_seen") else ""))
+		var info := _muted(("⚡ files directly   ·   " if bool(k.get("direct", false)) else "") + ("used by " + used if used != "" else "unused") + "   ·   " + str(int(k.get("calls", 0) if k.get("calls") != null else 0)) + " calls" + ("   ·   last seen " + str(k["last_seen"]).substr(0, 16).replace("T", " ") if k.get("last_seen") else ""))
 		info.size_flags_horizontal = SIZE_EXPAND_FILL
 		row.add_child(info)
 		if used == "":
@@ -6060,6 +6065,36 @@ func _load_brain_keys() -> void:
 					_toast(str(res["error"]) if res.has("error") else "Revoked")
 					await _load_keys())))
 		keys_list.add_child(row)
+
+
+# Loop 51d: the trust given to Agent Manager's keys. Off by default; on, the keys of NEW documenting sessions file their
+# journals and notes without waiting (new items only: never a change, a move or a deletion); off again, taken back from all.
+func _brain_trust_row() -> Control:
+	var tr := await engine.call_api("GET", "/brain/trust", null, true, 30.0)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	var cb := CheckButton.new()
+	cb.text = "Documenting sessions file their journals and notes without waiting for you"
+	cb.button_pressed = bool(tr.get("direct", false))
+	cb.disabled = tr.has("error")
+	box.add_child(cb)
+	var why := _muted("Off by default. On: the Second Brain keys of sessions started from now on that document themselves file new items directly (the archivist still files them by your rules, and Undo works). Never a change, a move or a deletion: those stay impossible for them. Existing keys do not change. Off again: taken back from every key at once. %d key(s) file directly now." % int(tr.get("keys_direct", 0)))
+	why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	why.add_theme_font_size_override("font_size", 12)
+	box.add_child(why)
+	cb.toggled.connect(func(on: bool) -> void:
+		if on:
+			cb.set_pressed_no_signal(false)
+			_confirm("Let documenting sessions file their journals and notes in the Second Brain without waiting for your approval?\nNew items only, from sessions started from now on; never a change or a deletion. You can turn it off at any time.", func() -> void:
+				var res := await engine.call_api("POST", "/brain/trust", {"direct": true, "confirmed": true}, true, 30.0)
+				_toast(str(res["error"]) if res.has("error") else "On: new documenting sessions file directly")
+				await _load_keys())
+		else:
+			var res := await engine.call_api("POST", "/brain/trust", {"direct": false}, true, 30.0)
+			var failed: Array = res.get("failed", [])
+			_toast(str(res["error"]) if res.has("error") else ("Off: every key waits for your approval again" if failed.is_empty() else "Off, but the Brain did not answer for: " + ", ".join(failed)))
+			await _load_keys())
+	return box
 
 
 func _key_card(k: Dictionary) -> Control:

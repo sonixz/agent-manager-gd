@@ -1567,6 +1567,8 @@ for i in range(600):
 			report.append("experts: a skill read: %s" % (main.exp_reader != null and main.exp_reader.visible))
 			main.exp_reader.hide()
 		"clients":  # Loop 50: clients from outside (ChatGPT through OpenAI's tunnel), on the Connect page
+			# Loop 51c: a connected repository, so a session in it can be lent
+			await main.engine.call_api("POST", "/repos", {"url": "git@github.com:acme/pixel-forge.git", "local_path": code.path_join("pixel-forge")})
 			var repos_r: Dictionary = await main.engine.call_api("GET", "/repos")
 			var rids: Array = (repos_r.get("repos", []) as Array).map(func(x: Dictionary) -> String: return str(x["id"]))
 			var gpt: Dictionary = await main.engine.call_api("POST", "/mcp-clients", {"name": "ChatGPT", "level": "drive", "cap": "edits", "repos": rids.slice(0, 1)})
@@ -1577,15 +1579,33 @@ for i in range(600):
 			main.add_child(http)
 			http.request("http://127.0.0.1:%d/client/sessions" % main.engine.port, ["Authorization: Bearer " + tok])
 			await http.request_completed
+			# Loop 51c: a session lent to ChatGPT, which takes it (attach_session)
+			var lent_s: Dictionary = await main.engine.call_api("POST", "/sessions", {"name": "Release notes", "tool": "claude",
+				"repo": rids[0] if not rids.is_empty() else "", "level": "edits", "group": "Website"})
+			if lent_s.has("id"):
+				await main.engine.call_api("POST", "/mcp-clients/%s/lend" % str(gpt.get("id", "")), {"session": str(lent_s["id"])})
+				http.request("http://127.0.0.1:%d/client/sessions/%s/attach" % [main.engine.port, str(lent_s["id"])],
+					["Authorization: Bearer " + tok, "Content-Type: application/json"], HTTPClient.METHOD_POST, "{}")
+				await http.request_completed
 			http.queue_free()
 			main.set_view("connect")
 			await wait(2.0)
 			var sc: ScrollContainer = main.clients_box.get_parent().get_parent()
 			sc.scroll_vertical = 100000
 			await wait(0.6)
+			for c in main.clients_last.get("clients", []):
+				report.append("clients: %s profile %s legacy %s lent %s" % [c["name"], JSON.stringify(c.get("profile", {})), c.get("profile_legacy", ""),
+					JSON.stringify((c.get("lent", []) as Array).map(func(x: Dictionary) -> String: return "%s attached %s" % [x["session_id"], x["attached"]]))])
 			report.append("clients: %d drawn: %s" % [main.clients_last.get("clients", []).size(),
 				" | ".join((main.clients_last.get("clients", []) as Array).map(func(c: Dictionary) -> String: return "%s %s %s calls %d repos %d" % [c["name"], c["level"], c["cap"], int(c.get("calls", 0)), (c.get("repos", []) as Array).size()]))])
 			await shot("clients")
+		"stopped":  # Loop 51a: a session stopped, with who, when and why in its header (the owner's Stop here)
+			await main.engine.call_api("POST", "/sessions/%s/stop" % made["Sparks"], {"reason": "paused for the review"})
+			await main.refresh()
+			main.select(made["Sparks"])
+			await wait(1.5)
+			report.append("stopped: state « %s »" % main.header_state.text)
+			await shot("stopped")
 		"mcp":  # Loop 49a: the owner's MCP servers (demo ones; a stand-in on this computer answers the live Test)
 			var res_dir := ProjectSettings.globalize_path("res://")
 			var fake := OS.create_process("python3", [res_dir.path_join("../tools/showcase/fake_mcp.py"), "18793"])

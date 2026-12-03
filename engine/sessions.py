@@ -712,9 +712,29 @@ class Sessions:
                         "-c", f"mcp_servers.{k}.args=" + json.dumps(v["args"])]
         return out
 
-    def _connect_brain(self, rec: dict) -> None:
+    def brain_label(self, rec: dict) -> str:
+        """Loop 51d: the name of a session's Brain key says where it comes from, so the Brain's timeline traces each
+        proposal: « ChatGPT › Work #ab12cd » for a client's session, « Lead › Kid #ab12cd » for an agent's child, the
+        session's name alone for the owner's."""
+        rec = self.store.get(rec["id"]) or rec
+        origin = ""
+        if rec.get("client"):
+            try:
+                origin = self.mcp_clients.get(rec["client"])["name"]
+            except KeyError:
+                origin = "a client"
+        elif rec.get("parent"):
+            origin = (self.store.get(rec["parent"]) or {}).get("name", "")
+        if not origin:
+            return rec["name"]
+        tail = " #" + rec["id"][:6]
+        room = 60 - len("Agent Manager · ") - len(tail)
+        body = f"{origin} › {rec['name']}"
+        return (body if len(body) <= room else body[:room - 1] + "…") + tail
+
+    def _connect_brain(self, rec: dict, label: str = "") -> None:
         if self.brain and rec["tool"] in ("claude", "codex"):
-            cid = self.brain.connect(rec["name"])
+            cid = self.brain.connect(label or self.brain_label(rec))
             if cid:
                 self.store.update(rec["id"], brain_client=cid)
 
@@ -776,7 +796,7 @@ class Sessions:
                repo: str = "", host: str = "local", remote: bool | None = None, document: bool | None = False,
                level: str = "", model: str = "", role: str = "", access: str = "", extra_dirs: list | None = None,
                os_sandbox: bool = False, secrets: list | None = None, sandbox: str = "", expert: str = "",
-               mcps: list | None = None, first: str = "") -> dict:
+               mcps: list | None = None, first: str = "", client: str = "") -> dict:
         if document is None:   # Loop 51b: not said: a child documents itself when its parent does (opt-out)
             document = bool(parent and (self.store.get(parent) or {}).get("brain_document"))
         if parent and mcps:    # Loop 51b: an agent gives its child only MCP servers its own session has
@@ -833,6 +853,8 @@ class Sessions:
         from .review import head
         rec = self.store.add(name.strip(), tool, cwd, grp, worktree=wt, base_repo=base, parent=parent, start_commit=head(cwd),
                              repo_id=repo)
+        if client:   # Loop 51d: known before its Brain key is made (the key's name says it)
+            self.store.update(rec["id"], client=client)
         self.store.update(rec["id"], level=level, model=model, role=role, access=self.access_for(access or self._group_access(grp), parent),
                           extra_dirs=json.dumps(self._clean_dirs(extra_dirs or [])),
                           os_sandbox=int(self.os_sandbox_for(os_sandbox, parent)),
@@ -848,6 +870,7 @@ class Sessions:
             self._connect_brain(rec)
             if document and tool == "claude" and (self.store.get(rec["id"]) or {}).get("brain_client"):
                 self.store.update(rec["id"], brain_document=1)   # Claude Code only: Codex gets no instructions yet
+                self._trust_key(rec["id"])
         cmd = self.command_for(rec)
         if brief and tool in ("claude", "codex"):
             last = self.store.summaries(cwd=cwd)
@@ -1160,8 +1183,46 @@ class Sessions:
         for sb in self.sandboxes.all():
             if sb.get("brain_client") and not sb["destroyed"]:
                 used.setdefault(sb["brain_client"], "sandbox %s" % sb["id"])
+        direct = {r["brain_client"] for a in (False, True) for r in self.store.all(archived=a) if r.get("brain_direct")}
         return [{**{k: c.get(k) for k in ("id", "name", "created_at", "last_seen", "calls")},
-                 "used_by": used.get(c["id"], "")} for c in self.brain.clients()]
+                 "used_by": used.get(c["id"], ""), "direct": c["id"] in direct} for c in self.brain.clients()]
+
+    # ---------------------------------------------------------------- Loop 51d: the trust given to Agent Manager's keys
+    # Owner, 2026-12-02: « propositions de création de notes/journaux auto-appliquées par l'archiviste si autorisées,
+    # révocation/audit, opérations sensibles restent protégées … confiance/publication directe désactivée par défaut,
+    # ajouts seulement, jamais suppressions/modifications ». Off by default. On: the keys of NEW documenting sessions
+    # file their journals and notes without waiting (the archivist still files them by the owner's rules, Undo works);
+    # their level stays propose_items (a change, a move or a deletion is never possible). Off again: taken back from
+    # every key at once. The key is made with the Brain's app token, as before: the Brain-side identity of its own is a
+    # separate mission in the Brain's repository.
+    def brain_trust(self) -> dict:
+        on = self.store.setting("brain_direct", "0") == "1"
+        keys = [r for r in self.store.all() if r.get("brain_direct")]
+        return {"direct": on, "keys_direct": len(keys), "changed_at": float(self.store.setting("brain_direct_at", "0") or 0),
+                "scope": "new items only (propose_items): never a change, a move or a deletion"}
+
+    def set_brain_trust(self, on: bool, confirmed: bool = False) -> dict:
+        if on and not confirmed:
+            raise ValueError("turning it on needs the owner's confirmation")
+        self.store.set_setting("brain_direct", "1" if on else "0")
+        self.store.set_setting("brain_direct_at", str(time.time()))
+        failed = []
+        if not on:   # taken back from every key at once
+            for r in [r for r in self.store.all() if r.get("brain_direct")] + [r for r in self.store.all(archived=True) if r.get("brain_direct")]:
+                if self.brain and r.get("brain_client") and not self.brain.set_direct(r["brain_client"], False):
+                    failed.append(r["name"])
+                else:
+                    self.store.update(r["id"], brain_direct=0)
+        return {**self.brain_trust(), "failed": failed}
+
+    def _trust_key(self, sid: str) -> None:
+        """A new documenting session's key files directly, when the owner turned it on (never an existing key)."""
+        rec = self.store.get(sid) or {}
+        if self.store.setting("brain_direct", "0") != "1" or not (self.brain and rec.get("brain_client") and rec.get("brain_document")):
+            return
+        if self.brain.set_direct(rec["brain_client"], True):
+            self.store.update(sid, brain_direct=1)
+            self._log(sid, {"by": "owner", "brain_direct": True})
 
     QUIET = 30 * 60  # a documenting session that worked this long after its last proposal gets a gentle hint
 
@@ -1186,7 +1247,7 @@ class Sessions:
             worked = float(self.hook_state(r["id"]).get("time", 0) or 0)
             doc = bool(r.get("brain_document"))
             sessions[r["id"]] = {
-                "document": doc, "problem": problem,
+                "document": doc, "problem": problem, "direct": bool(r.get("brain_direct")),
                 "calls": int(k.get("calls", 0) or 0) if k else 0, "last_seen": _epoch(k.get("last_seen")) if k else 0.0,
                 "proposals": len(mine), "applied": sum(p["status"] == "applied" for p in mine),
                 "pending": sum(p["status"] == "pending" for p in mine),
@@ -1437,7 +1498,8 @@ class Sessions:
         first = self.client_text(a["prompt"]) if str(a.get("prompt") or "").strip() else ""
         rec = self.create(str(a.get("name") or "")[:60], tool, "", grp=str(a.get("group") or client["name"])[:40],
                           repo=repo, worktree=bool(a.get("worktree", False)), level=level, brain=brain, remote=remote,
-                          model=str(a.get("model") or ""), document=document, first=first, mcps=mcps, expert=expert)
+                          model=str(a.get("model") or ""), document=document, first=first, mcps=mcps, expert=expert,
+                          client=client["id"])
         self.store.update(rec["id"], client=client["id"], level=level)
         if document and brain and not (self.store.get(rec["id"]) or {}).get("brain_client"):
             notes.append("document: the Second Brain is not running, so the session does not document itself")
@@ -2166,7 +2228,7 @@ class Sessions:
             raise ValueError("no conversation recorded yet for this session")
         rec = self.store.add((name or d["name"] + " (fork)").strip()[:60], d["tool"], d["cwd"], d["grp"], parent=sid)
         if d.get("brain_client"):
-            self._connect_brain(rec)
+            self._connect_brain(rec, rec["name"])
             if d.get("brain_document"):  # a fork keeps documenting, with a key of its own
                 self.store.update(rec["id"], brain_document=1)
         src = self.store.get(sid) or {}

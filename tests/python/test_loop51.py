@@ -31,13 +31,18 @@ for line in sys.stdin:
 class StubBrain:
     """A Second Brain that answers: each session gets a key (no network, never the owner's Brain)."""
     def __init__(self, home):
-        self.home, self.n, self.direct, self.revoked = home, 0, {}, []
+        self.home, self.n, self.direct, self.revoked, self.names = home, 0, {}, [], {}
 
-    def connect(self, name, direct=False):
+    def connect(self, name):
         self.n += 1
         cid = f"k{self.n:03d}"
-        self.direct[cid] = direct
+        self.direct[cid] = False
+        self.names[cid] = name
         return cid
+
+    def set_direct(self, cid, on):
+        self.direct[cid] = bool(on)
+        return True
 
     def server_spec(self, cid):
         return {"type": "stdio", "command": "true", "args": []}
@@ -48,6 +53,12 @@ class StubBrain:
 
     def status(self):
         return {"connected": True}
+
+    def keys_activity(self):
+        return {cid: {"calls": 0} for cid in self.names}
+
+    def proposals(self):
+        return []
 
 
 def git(cwd, *a):
@@ -440,6 +451,57 @@ class LendSessionTest(Loop51Base):
         import time
         time.sleep(0.05)
         self.assertIsNone(self.s.loan_of(w["id"]))
+
+
+class BrainTrustTest(Loop51Base):
+    """51d: « provenance par session et héritage borné, propositions de création de notes/journaux auto-appliquées par
+    l'archiviste si autorisées, révocation/audit » · « désactivée par défaut, ajouts seulement, jamais
+    suppressions/modifications; identité vérifiable et traçabilité »."""
+
+    def test_each_key_says_where_its_session_comes_from(self):
+        rid = self.repo()
+        c = self.s.mcp_clients.add("ChatGPT", level="drive", cap="edits", repos=[rid])
+        (work,) = self.client(c["id"], [("start_session", {"name": "Work", "repo": rid})])
+        (kid,) = self.agent(work["id"], [("start_session", {"name": "Kid", "tool": "claude"})])
+        mine = self.s.create("Mine", "claude", self.tmp)
+        names = {self.s.store.get(x)["brain_client"]: x for x in (work["id"], kid["id"], mine["id"])}
+        label = {sid: self.brain.names[k] for k, sid in names.items()}
+        self.assertEqual(label[work["id"]], f"ChatGPT › Work #{work['id'][:6]}")
+        self.assertEqual(label[kid["id"]], f"Work › Kid #{kid['id'][:6]}")
+        self.assertEqual(label[mine["id"]], "Mine")                        # the owner's: as before
+        long = self.s.create("x" * 60, "claude", self.tmp, parent=mine["id"])
+        self.assertLessEqual(len("Agent Manager · " + self.brain.names[self.s.store.get(long["id"])["brain_client"]]), 60)
+
+    def test_off_by_default_on_only_for_new_documenting_keys_off_again_for_all(self):
+        rid = self.repo()
+        c = self.s.mcp_clients.add("ChatGPT", level="drive", cap="edits", repos=[rid])
+        self.assertFalse(self.s.brain_trust()["direct"])
+        (before,) = self.client(c["id"], [("start_session", {"name": "Before", "repo": rid})])
+        self.assertEqual(set(self.brain.direct.values()), {False})        # nothing filed directly by default
+        with self.assertRaisesRegex(ValueError, "confirmation"):
+            self.s.set_brain_trust(True)
+        self.s.set_brain_trust(True, confirmed=True)
+        (doc, nodoc) = self.client(c["id"], [("start_session", {"name": "Doc", "repo": rid}),
+                                             ("start_session", {"name": "NoDoc", "repo": rid, "document": False})])
+        key = lambda sid: self.s.store.get(sid)["brain_client"]
+        self.assertTrue(self.brain.direct[key(doc["id"])])
+        self.assertTrue(self.s.store.get(doc["id"])["brain_direct"])
+        self.assertFalse(self.brain.direct[key(nodoc["id"])])             # not documenting: waits
+        self.assertFalse(self.brain.direct[key(before["id"])])            # an existing key is never changed
+        self.assertEqual(self.s.brain_trust()["keys_direct"], 1)
+        self.assertTrue(self.s.brain_activity()["sessions"][doc["id"]]["direct"])
+        out = self.s.set_brain_trust(False)                               # taken back from every key at once
+        self.assertEqual((out["direct"], out["keys_direct"], out["failed"]), (False, 0, []))
+        self.assertFalse(self.brain.direct[key(doc["id"])])
+
+    def test_the_brain_is_asked_for_new_items_only(self):
+        from engine.brain import LEVEL, Brain
+        b = Brain.__new__(Brain)
+        seen = []
+        b.call = lambda method, path, body=None: (seen.append((method, path, body)), (200, {}))[1]
+        self.assertTrue(b.set_direct("c123", True))
+        self.assertEqual(seen, [("POST", "/mcp/clients/c123/level", {"level": "propose_items", "direct": True})])
+        self.assertEqual(LEVEL, "propose_items")                          # never propose_changes
 
 
 if __name__ == "__main__":
