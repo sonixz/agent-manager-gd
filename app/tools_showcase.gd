@@ -2334,6 +2334,7 @@ for i in range(600):
 			main._toast("Copied: paste it for the tunnel")
 			await wait(0.4)
 			await hshot(g, 2)
+			await wait(6.5)   # the toast of step 2 has gone (it stays 6 s); then the calls, so the dots run in the picture
 			var tok := FileAccess.get_file_as_string(OS.get_environment("AGMGD_HOME").path_join("mcp-clients/%s.token" % gid))
 			var http := HTTPRequest.new()
 			main.add_child(http)
@@ -2341,7 +2342,6 @@ for i in range(600):
 				http.request("http://127.0.0.1:%d%s" % [main.engine.port, path], ["Authorization: Bearer " + tok])
 				await http.request_completed
 			http.queue_free()
-			await wait(6.5)   # the toast of step 2 has gone (it stays 6 s)
 			await main._load_clients()
 			await wait(0.3)
 			sc.scroll_vertical = 100000
