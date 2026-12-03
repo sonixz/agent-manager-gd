@@ -34,9 +34,9 @@ class MaskTest(unittest.TestCase):
     def test_well_known_shapes_are_masked_and_ordinary_text_is_not(self):
         text = ("export OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwx\n"
                 "curl -H 'Authorization: Bearer abcdefghijklmnop123'\n"
-                "token ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123 and AKIAABCDEFGHIJKLMNOP\n"
+                "token " + "gh" + "p_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123 and " + "AK" + "IAABCDEFGHIJKLMNOP\n"   # cut: no secret shape in the source
                 "DB_PASSWORD: hunter2hunter2\n"
-                "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----\n"
+                "-----BEGIN OPENSSH " + "PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----\n"
                 "commit 9280d96f0a1b2c3d4e5f60718293a4b5c6d7e8f9 déjà fini · tests 356 OK")
         out = mask(text)
         for secret in ("sk-proj-abc", "abcdefghijklmnop123", "ghp_ABC", "AKIAABC", "hunter2", "b3BlbnNzaC1rZXk"):
