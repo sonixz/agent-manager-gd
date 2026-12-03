@@ -204,8 +204,12 @@ def make_handler(sessions: Sessions, token: str):
                         if parts[2] == "revoke":
                             return self._reply(200, sessions.mcp_clients.revoke(parts[1]))
                         b = self._body()
+                        prof = b.get("profile")
+                        if prof is not None:   # Loop 51b: MCP servers and experts it may use must exist
+                            sessions.check_client_profile(prof)
                         return self._reply(200, sessions.mcp_clients.set(parts[1], b.get("level") or None, b.get("cap") or None,
-                                                                         None if b.get("repos") is None else [str(x) for x in b["repos"]]))
+                                                                         None if b.get("repos") is None else [str(x) for x in b["repos"]],
+                                                                         prof))
                     except KeyError:
                         return self._reply(404, {"error": "no such client"})
                 # the secrets vault (Loop 39): names, notes, dates and the journal; a value goes in, never out
@@ -455,18 +459,21 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(200, sessions.tree())
                 if parts == ["sessions"] and method == "POST":
                     b = self._body()
-                    return self._reply(201, sessions.create(str(b.get("name", "")), str(b.get("tool", "shell")),
+                    # Loop 51b: an agent's child documents itself when its parent does, unless told (document None)
+                    doc = bool(b["document"]) if "document" in b else (None if b.get("parent") else False)
+                    made = (sessions.create(str(b.get("name", "")), str(b.get("tool", "shell")),
                                                             str(b.get("cwd", "~")), str(b.get("group", "")),
                                                             int(b.get("width", 160)), int(b.get("height", 48)),
                                                             bool(b.get("worktree", False)), bool(b.get("brain", True)),
                                                             str(b.get("parent", "")), bool(b.get("brief", False)),
                                                             str(b.get("repo", "")), str(b.get("host", "local")),
-                                                            (bool(b["remote"]) if "remote" in b else None), bool(b.get("document", False)),
+                                                            (bool(b["remote"]) if "remote" in b else None), doc,
                                                             str(b.get("level", "")), str(b.get("model", "")), "",
                                                             str(b.get("access", "")), b.get("extra_dirs") or [],
                                                             bool(b.get("os_sandbox", False)), b.get("secrets") or [],
                                                             str(b.get("sandbox", "")), str(b.get("expert", "")),
                                                             b.get("mcps") or [], str(b.get("first", ""))))
+                    return self._reply(201, {**made, "profile": sessions.launch_profile(made["id"])})
                 # Loop 46: agents and cloud machines; what costs or faces the internet waits for the owner
                 if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "machines" and method == "GET":
                     return self._reply(200, {"machines": sessions.agent_machines(parts[1])})
@@ -568,7 +575,13 @@ def make_handler(sessions: Sessions, token: str):
                     if method == "POST" and action == "restart":
                         return self._reply(200, sessions.restart(sid))
                     if method == "POST" and action == "stop":
-                        return self._reply(200, sessions.stop(sid))
+                        return self._reply(200, sessions.stop(sid, sessions._reason(str(self._body().get("reason", "")))))
+                    if method == "POST" and action == "stop-by":   # stop_session (MCP), by an agent: checked in Sessions.stop_by
+                        b = self._body()
+                        return self._reply(200, sessions.stop_by(sid, str(b.get("mode", "stop")), str(b.get("reason", "")),
+                                                                 str(b.get("descendants", "refuse")), by=str(b.get("by", ""))))
+                    if method == "GET" and action == "final":
+                        return self._reply(200, sessions.final_state(sid))
                     if method == "POST" and action == "move":
                         b = self._body()
                         sessions.move(sid, str(b.get("group", "")), int(b.get("index", 0)))
@@ -600,7 +613,8 @@ def make_handler(sessions: Sessions, token: str):
             drive = client["level"] == "drive"
             try:
                 if parts == ["whoami"] and method == "GET":
-                    return self._reply(200, {k: client[k] for k in ("id", "name", "level", "cap")})
+                    return self._reply(200, {**{k: client[k] for k in ("id", "name", "level", "cap", "repos")},
+                                             "profile": client["profile"], "profile_legacy": client["profile_legacy"]})
                 if parts == ["sessions"] and method == "GET":
                     return self._reply(200, {"sessions": [sessions.client_view(s) for s in sessions.list()]})
                 if parts == ["experts"] and method == "GET":
@@ -611,7 +625,7 @@ def make_handler(sessions: Sessions, token: str):
                     mine = [r for r in sessions.repos.all() if r["id"] in client["repos"]] if drive else []
                     return self._reply(200, {"repos": [{"id": r["id"], "name": r.get("name", "")} for r in mine]})
                 if parts == ["sessions"] and method == "POST":
-                    return self._reply(201, sessions.client_view(sessions.client_start(client, self._body())))
+                    return self._reply(201, sessions.client_start(client, self._body()))
                 if len(parts) >= 2 and parts[0] == "sessions":
                     sid, action = parts[1], (parts[2] if len(parts) > 2 else "")
                     if method == "GET" and action == "":
@@ -619,6 +633,10 @@ def make_handler(sessions: Sessions, token: str):
                     if method == "GET" and action == "screen":
                         q = parse_qs(url.query)
                         return self._reply(200, {"text": sessions.client_screen(sid, int(q.get("lines", ["40"])[0]))})
+                    if method == "POST" and action == "stop":   # Loop 51a: its sessions and theirs
+                        b = self._body()
+                        return self._reply(200, sessions.stop_by(sid, str(b.get("mode", "stop")), str(b.get("reason", "")),
+                                                                 str(b.get("descendants", "refuse")), client=client))
                     if method == "POST" and action == "send":
                         sessions.client_owns(client, sid)
                         sessions.send(sid, sessions.client_text(str(self._body().get("text", ""))))

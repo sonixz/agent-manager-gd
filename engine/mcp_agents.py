@@ -24,14 +24,15 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
     {"name": "read_screen", "description": "The last lines of a session's terminal (plain text).",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "lines": {"type": "integer", "minimum": 5, "maximum": 200}}, "required": ["id"]}},
-    {"name": "start_session", "description": "Starts a new session as your child (Claude Code, Codex or a shell); you may then write to it. It has Remote Control when you do (unless `remote` says otherwise). It never gets more permissions than you, and at most a few run at once under the same root session.",
+    {"name": "start_session", "description": "Starts a new session as your child (Claude Code, Codex or a shell); you may then write to it. It has Remote Control when you do and documents itself in the Second Brain when you do (unless `remote` or `document` say otherwise). It never gets more permissions than you, and at most a few run at once under the same root session. The answer's `profile` says what it really got.",
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "tool": {"type": "string", "enum": ["claude", "codex", "shell"]},
                      "cwd": {"type": "string", "description": "folder; yours by default"}, "group": {"type": "string"},
                      "repo": {"type": "string", "description": "a connected repository's id (list_repos): the session works in its folder, git uses its own key"},
                      "worktree": {"type": "boolean", "description": "its own git branch in a worktree beside the repository"},
                      "level": {"type": "string", "enum": ["ask", "edits", "auto", "full"], "description": "permissions; capped at yours"},
                      "model": {"type": "string", "description": "the model to run, e.g. opus, sonnet, haiku (Claude Code) or a Codex model"},
-                     "document": {"type": "boolean", "description": "Claude Code: documents itself in the Second Brain"},
+                     "document": {"type": "boolean", "description": "Claude Code: documents itself in the Second Brain; yours by default"},
+                     "mcps": {"type": "array", "items": {"type": "string"}, "description": "MCP servers your session has (its own ticked ones) to give it too; those for every session it gets anyway"},
                      "access": {"type": "string", "enum": ["open", "contained", "readonly"], "description": "file access: open, contained (its file tools stay in its folder) or readonly; never less restricted than yours"},
                      "remote": {"type": "boolean", "description": "Claude Code: Remote Control, so the owner can follow it from claude.ai/code or the Claude app; yours by default"},
                      "expert": {"type": "string", "description": "an expert's name (list_experts): the session works as that expert, with its skills; its secrets only if your session holds them"},
@@ -63,6 +64,11 @@ TOOLS = [
     {"name": "unexpose_machine", "description": "Unbinds YOUR machine's public URL at once (its addresses given back: nothing of it is reachable from the internet).", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
     {"name": "restart_session", "description": "Brings back a session that has ended or is gone (any session, the owner's too), on its own conversation so nothing is lost, or a fresh one with fresh: true. Never a session that is running (its work is never cut) nor an archived one: those are the owner's. The session then shows that you brought it back.",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "fresh": {"type": "boolean", "description": "a new conversation instead of its own"}}, "required": ["id"]}},
+    {"name": "stop_session", "description": "Stops or interrupts one of the sessions you started, or a session they started (never yours, the owner's, the orchestrator, an archived one or one on a cloud machine). Nothing is deleted: its conversation, its record and its Brain key stay, and the owner sees who stopped it, when and why.",
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"},
+                     "mode": {"type": "string", "enum": ["stop", "interrupt"], "description": "stop (default): its terminal ends, what it was doing is kept, resume brings it back; interrupt: its current turn stops, it keeps running"},
+                     "reason": {"type": "string", "description": "why, in a few words: the owner sees it on the session"},
+                     "descendants": {"type": "string", "enum": ["refuse", "cascade"], "description": "sessions still running under it: refuse (default, they are listed) or cascade (they are stopped first, each kept)"}}, "required": ["id"]}},
     {"name": "send_to_session", "description": "Types a message into one of YOUR child sessions and presses Enter.",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "text": {"type": "string"}}, "required": ["id", "text"]}},
     {"name": "wait_for_session", "description": "Waits until a session stops working (done, waiting for an answer or an OK, ended), then returns its state and screen.",
@@ -105,16 +111,27 @@ CLIENT_READ = [
      "inputSchema": {"type": "object", "properties": {}}},
 ]
 CLIENT_DRIVE = [
+    {"name": "my_profile", "description": "What your sessions start with (the owner sets it): level and cap, Second Brain, document, Remote Control, the MCP servers and experts you may give them, your repositories. start_session may narrow it, never widen it.",
+     "inputSchema": {"type": "object", "properties": {}}},
     {"name": "list_repos", "description": "The repositories the owner ticked for you: the only places where you may start a session.",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "start_session", "description": "Starts a Claude Code or Codex session of yours in one of your repositories (list_repos), with an optional first message (the mandate). Its permission level is at most your cap; the owner approves what it asks in Agent Manager. Then send_to_session and wait_for_session.",
+    {"name": "start_session", "description": "Starts a Claude Code or Codex session of yours in one of your repositories (list_repos), with an optional first message (the mandate). It starts with your profile (my_profile): its level at most your cap, the Second Brain, documenting, Remote Control as the owner set them; you may turn them off, not on beyond it. The answer's `profile` says what it really got and `notes` what was lowered. The owner approves what it asks in Agent Manager. Then send_to_session and wait_for_session.",
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "tool": {"type": "string", "enum": ["claude", "codex"]},
                      "repo": {"type": "string", "description": "a repository's id from list_repos"},
                      "prompt": {"type": "string", "description": "its first message, in words (no slash command)"},
                      "worktree": {"type": "boolean", "description": "its own git branch in a worktree beside the repository"},
                      "level": {"type": "string", "enum": ["ask", "edits", "auto"], "description": "at most your cap"},
                      "model": {"type": "string"}, "group": {"type": "string"},
-                     "document": {"type": "boolean", "description": "Claude Code: documents itself in the Second Brain"}}, "required": ["name", "repo"]}},
+                     "document": {"type": "boolean", "description": "Claude Code: documents itself in the Second Brain (your profile's by default)"},
+                     "brain": {"type": "boolean", "description": "false: no Second Brain for this session"},
+                     "remote": {"type": "boolean", "description": "Claude Code: Remote Control (the owner follows it from claude.ai/code); your profile's by default, never on when your profile says off"},
+                     "mcps": {"type": "array", "items": {"type": "string"}, "description": "MCP servers among those your profile allows"},
+                     "expert": {"type": "string", "description": "an expert among those your profile allows"}}, "required": ["name", "repo"]}},
+    {"name": "stop_session", "description": "Stops or interrupts a session you started, or one it started. Nothing is deleted: its conversation, record and Brain key stay; the owner sees who stopped it, when and why. Sessions still running under it: refused unless descendants is cascade.",
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"},
+                     "mode": {"type": "string", "enum": ["stop", "interrupt"], "description": "stop (default): its terminal ends, what it was doing is kept, resume brings it back; interrupt: its current turn stops, it keeps running"},
+                     "reason": {"type": "string", "description": "why, in a few words: the owner sees it on the session"},
+                     "descendants": {"type": "string", "enum": ["refuse", "cascade"], "description": "sessions still running under it: refuse (default, they are listed) or cascade (they are stopped first, each kept)"}}, "required": ["id"]}},
     {"name": "send_to_session", "description": "Types a message into one of YOUR sessions (started by you) and presses Enter. Words only: no slash command, no line starting with « ! ».",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "text": {"type": "string"}}, "required": ["id", "text"]}},
     {"name": "wait_for_session", "description": "Waits (at most timeout_s, 240 by default) until a session stops working, then returns its state and screen (secrets masked). Call again if it timed out.",
@@ -225,7 +242,11 @@ def run_tool(eng, name, a):
         body = {"name": str(a.get("name", "")), "tool": str(a.get("tool", "shell")), "parent": eng.me,
                 "cwd": str(a.get("cwd") or mine.get("cwd") or "~"), "group": str(a.get("group", mine.get("grp", ""))),
                 "repo": str(a.get("repo", "")), "worktree": bool(a.get("worktree", False)), "level": str(a.get("level", "")),
-                "model": str(a.get("model", "")), "document": bool(a.get("document", False))}
+                "model": str(a.get("model", ""))}
+        if "document" in a:  # otherwise the engine gives the child its parent's (Loop 51b)
+            body["document"] = bool(a["document"])
+        if a.get("mcps"):
+            body["mcps"] = [str(m) for m in a["mcps"]]
         if a.get("access"):
             body["access"] = str(a["access"])
         if "remote" in a:  # otherwise the engine gives the child its parent's Remote Control
@@ -235,7 +256,7 @@ def run_tool(eng, name, a):
         if a.get("sandbox"):  # Loop 40: on a sandbox that is there already
             body.update(host="sandbox", sandbox=str(a["sandbox"]))
         r = eng.call("POST", "/sessions", body)
-        return r if "error" in r else eng.brief(r)
+        return r if "error" in r else {**eng.brief(r), "profile": r.get("profile", {})}
     if name in ("list_machines", "create_machine", "machine_status", "stop_machine", "start_machine", "destroy_machine",
                 "expose_machine", "unexpose_machine"):
         return machine_tool(eng, name, a)
@@ -249,6 +270,11 @@ def run_tool(eng, name, a):
             return {"error": "only a session of Agent Manager can bring a session back"}
         r = eng.call("POST", f"/sessions/{sid}/revive", {"by": eng.me, "fresh": bool(a.get("fresh", False))})
         return r if "error" in r else {**eng.brief(r), "revived": r.get("revived")}
+    if name == "stop_session":   # Loop 51a: the engine checks that it is yours (a descendant)
+        if not eng.me:
+            return {"error": "only a session of Agent Manager can stop a session"}
+        return eng.call("POST", f"/sessions/{sid}/stop-by", {"by": eng.me, "mode": str(a.get("mode", "stop")),
+                                                             "reason": str(a.get("reason", "")), "descendants": str(a.get("descendants", "refuse"))})
     if name == "send_to_session":
         target = eng.call("GET", f"/sessions/{sid}")
         if "error" in target:
@@ -307,9 +333,16 @@ def client_tool(eng, name, a):
         return eng.call("GET", "/client/experts")
     if name == "list_repos":
         return eng.call("GET", "/client/repos")
+    if name == "my_profile":
+        r = eng.call("GET", "/client/whoami")
+        return r if "error" in r else {k: r.get(k) for k in ("name", "level", "cap", "repos", "profile")}
     if name == "start_session":
-        body = {k: a[k] for k in ("name", "tool", "repo", "prompt", "worktree", "level", "model", "group", "document") if k in a}
+        body = {k: a[k] for k in ("name", "tool", "repo", "prompt", "worktree", "level", "model", "group", "document",
+                                  "brain", "remote", "mcps", "expert") if k in a}
         return eng.call("POST", "/client/sessions", body)
+    if name == "stop_session":
+        return eng.call("POST", f"/client/sessions/{sid}/stop", {"mode": str(a.get("mode", "stop")), "reason": str(a.get("reason", "")),
+                                                                 "descendants": str(a.get("descendants", "refuse"))})
     if name == "send_to_session":
         return eng.call("POST", f"/client/sessions/{sid}/send", {"text": str(a.get("text", ""))})
     if name == "wait_for_session":
@@ -342,7 +375,7 @@ def handle(eng, msg):
         return {"jsonrpc": "2.0", "id": mid, "result": {
             "protocolVersion": msg.get("params", {}).get("protocolVersion", PROTOCOL),
             "capabilities": {"tools": {}}, "serverInfo": {"name": "agent-manager", "title": "Agent Manager GD", "version": "0.1"},
-            "instructions": "Sessions of Agent Manager GD. Look at any session; start child sessions and write only to them; bring back a session that has ended (restart_session), never one that runs."}}
+            "instructions": "Sessions of Agent Manager GD. Look at any session; start child sessions and write only to them; stop or interrupt those you started (stop_session: nothing is deleted); bring back a session that has ended (restart_session), never one that runs."}}
     if method == "ping":
         return {"jsonrpc": "2.0", "id": mid, "result": {}}
     if method == "tools/list":

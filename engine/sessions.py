@@ -773,10 +773,16 @@ class Sessions:
 
     def create(self, name: str, tool: str, cwd: str, grp: str = "", width: int = 160, height: int = 48,
                worktree: bool = False, brain: bool = True, parent: str = "", brief: bool = False,
-               repo: str = "", host: str = "local", remote: bool | None = None, document: bool = False,
+               repo: str = "", host: str = "local", remote: bool | None = None, document: bool | None = False,
                level: str = "", model: str = "", role: str = "", access: str = "", extra_dirs: list | None = None,
                os_sandbox: bool = False, secrets: list | None = None, sandbox: str = "", expert: str = "",
                mcps: list | None = None, first: str = "") -> dict:
+        if document is None:   # Loop 51b: not said: a child documents itself when its parent does (opt-out)
+            document = bool(parent and (self.store.get(parent) or {}).get("brain_document"))
+        if parent and mcps:    # Loop 51b: an agent gives its child only MCP servers its own session has
+            beyond = [m for m in self._clean_mcps(mcps) if m not in self.mcps_allowed_to(parent)]
+            if beyond:
+                raise ValueError("your session does not have these MCP servers, so it cannot give them: " + ", ".join(beyond))
         if expert:   # Loop 44: launched as an expert: its secrets go with it (those the vault holds)
             e = self.experts.expert(expert)
             if tool not in ("claude", "codex"):
@@ -1047,6 +1053,7 @@ class Sessions:
                 "level": rec.get("level") or "auto",
                 "level_pending": rec["id"] in self._pending_level,
                 "revived": self._revived.get(rec["id"]),
+                "stopped": self._stopped_info(rec, state),
                 "git_rights": self.git_rights(rec),
                 "access": self.access_of(rec), "extra_dirs": self.extra_dirs(rec),
                 "os_sandbox": bool(rec.get("os_sandbox")),
@@ -1253,14 +1260,73 @@ class Sessions:
             return snap["recs"][sid]
         return self.store.get(sid)
 
+    @staticmethod
+    def _stopped_info(rec: dict, state: str) -> dict | None:
+        """Loop 51a: who stopped it, when and why, while it has not started again."""
+        if not rec.get("stopped_at") or state == "running":
+            return None
+        try:
+            final = json.loads(rec.get("final_state") or "{}")
+        except ValueError:
+            final = {}
+        final.pop("screen", None)
+        return {"by": rec.get("stopped_by", ""), "by_name": rec.get("stopped_by_name", ""), "at": rec["stopped_at"],
+                "reason": rec.get("stop_reason", ""), "final": final}
+
+    def final_state(self, sid: str) -> dict:
+        rec = self.store.get(sid)
+        if not rec:
+            raise KeyError(sid)
+        try:
+            return json.loads(rec.get("final_state") or "{}")
+        except ValueError:
+            return {}
+
     def get(self, sid: str) -> dict:
         rec = self.store.get(sid)
         if not rec:
             raise KeyError(sid)
         return self.describe(rec)
 
+    # ---------------------------------------------------------------- Loop 51b: the launch profile, said out loud
+    def mcps_everywhere(self) -> list[str]:
+        return [m["name"] for m in self.mcp.all() if m.get("everywhere")]
+
+    def mcps_allowed_to(self, sid: str) -> list[str]:
+        """The MCP servers a session has: those ticked for it and those for every session."""
+        return list(dict.fromkeys(self.mcps_of(sid) + self.mcps_everywhere()))
+
+    def launch_profile(self, sid: str) -> dict:
+        """What a session was really started with: what start_session answers, so nothing is implicit."""
+        rec = self.store.get(sid) or {}
+        sb = self.sandboxes.by_session(sid)
+        return {"tool": rec.get("tool", ""), "level": rec.get("level") or "auto", "model": rec.get("model", ""),
+                "brain": bool(rec.get("brain_client")),
+                "document": bool(rec.get("brain_client") and rec.get("brain_document")),
+                "remote_control": bool(rec.get("remote_control")),
+                "mcps": self.mcps_allowed_to(sid) if rec.get("tool") in ("claude", "codex") else [],
+                "expert": rec.get("expert", ""), "access": self.access_of(rec) if rec else "",
+                "worktree": bool(rec.get("worktree")), "repo": rec.get("repo_id", ""),
+                "parent": rec.get("parent", ""), "client": rec.get("client", ""),
+                "host": "sandbox" if sb else "local"}
+
+    def check_client_profile(self, prof: dict) -> None:
+        """A client's profile set by the owner: its MCP servers exist, its experts exist and need no secret (a client
+        holds none: an expert with secrets is launched by the owner)."""
+        if not isinstance(prof, dict) or prof.get("accept_defaults"):
+            return
+        if "mcps" in prof:
+            self._clean_mcps(prof.get("mcps") or [])
+        for name in prof.get("experts") or []:
+            try:
+                e = self.experts.expert(str(name))
+            except KeyError:
+                raise ValueError(f"no expert named {name}") from None
+            if e.get("secrets"):
+                raise ValueError(f"the expert {name} needs secrets ({', '.join(e['secrets'])}): a client never gets one")
+
     # ---------------------------------------------------------------- Loop 50: MCP clients from outside (ChatGPT…)
-    CLIENT_BRIEF = ("id", "name", "tool", "grp", "state", "activity", "message", "level", "model", "branch", "client")
+    CLIENT_BRIEF = ("id", "name", "tool", "grp", "state", "activity", "message", "level", "model", "branch", "client", "parent", "stopped")
 
     def known_secret_hashes(self) -> set:
         """SHA-256 of the owner's keys and vault values (never kept in clear), refreshed every 10 minutes in the
@@ -1313,7 +1379,9 @@ class Sessions:
         return text
 
     def client_start(self, client: dict, a: dict) -> dict:
-        """A session started by a drive client: Claude Code or Codex, in a repository ticked for it, at most its cap."""
+        """A session started by a drive client: Claude Code or Codex, in a repository ticked for it, at most its cap.
+        Loop 51b: its launch profile (the owner's, in the client's card) gives the defaults and the ceiling; a call may
+        narrow it, never widen it. The answer says what the session really got, and what was refused or lowered."""
         if client["level"] != "drive":
             raise PermissionError("this client may only read (level read)")
         tool = str(a.get("tool") or "claude")
@@ -1322,15 +1390,45 @@ class Sessions:
         repo = str(a.get("repo") or "")
         if not repo or repo not in client["repos"]:
             raise PermissionError("a repository ticked for this client is needed (list_repos)")
-        level = str(a.get("level") or client["cap"])
+        p = client.get("profile") or {}
+        notes = []
+        level = str(a.get("level") or p.get("level") or client["cap"])
         if level not in LEVELS or level_rank(level) > level_rank(client["cap"]):
+            notes.append(f"level « {level} » asked: « {client['cap']} » given (your cap)")
             level = client["cap"]
+        brain = bool(p.get("brain", True)) and bool(a.get("brain", True))
+        if a.get("brain") and not p.get("brain", True):
+            notes.append("brain: not on for this client (the owner turns it on in its card)")
+        document = bool(a["document"]) if "document" in a else bool(p.get("document", False))
+        if document and not brain:
+            notes.append("document: needs the Second Brain, off for this session")
+            document = False
+        remote = bool(p.get("remote", False)) and bool(a.get("remote", True))
+        if a.get("remote") and not p.get("remote", False):
+            notes.append("remote: Remote Control is not on for this client (the owner turns it on in its card)")
+        if remote and tool != "claude":
+            remote = False
+        mcps = [str(m) for m in (a.get("mcps") or [])]
+        beyond = [m for m in mcps if m not in p.get("mcps", [])]
+        if beyond:
+            raise PermissionError("MCP servers not ticked for this client: " + ", ".join(beyond) + " (my_profile lists yours)")
+        expert = str(a.get("expert") or "")
+        if expert:
+            if expert not in p.get("experts", []):
+                raise PermissionError(f"the expert {expert} is not ticked for this client (my_profile lists yours)")
+            try:
+                if self.experts.expert(expert).get("secrets"):
+                    raise PermissionError(f"the expert {expert} needs secrets: only the owner launches it")
+            except KeyError:
+                raise ValueError(f"no expert named {expert}") from None
         first = self.client_text(a["prompt"]) if str(a.get("prompt") or "").strip() else ""
         rec = self.create(str(a.get("name") or "")[:60], tool, "", grp=str(a.get("group") or client["name"])[:40],
-                          repo=repo, worktree=bool(a.get("worktree", False)), level=level,
-                          model=str(a.get("model") or ""), document=bool(a.get("document", False)), first=first)
+                          repo=repo, worktree=bool(a.get("worktree", False)), level=level, brain=brain, remote=remote,
+                          model=str(a.get("model") or ""), document=document, first=first, mcps=mcps, expert=expert)
         self.store.update(rec["id"], client=client["id"], level=level)
-        return self.get(rec["id"])
+        if document and brain and not (self.store.get(rec["id"]) or {}).get("brain_client"):
+            notes.append("document: the Second Brain is not running, so the session does not document itself")
+        return {**self.client_view(self.get(rec["id"])), "profile": self.launch_profile(rec["id"]), "notes": notes}
 
     def client_owns(self, client: dict, sid: str) -> dict:
         s = self.get(sid)
@@ -1384,6 +1482,7 @@ class Sessions:
     def restart(self, sid: str) -> dict:
         """Starts the tool again in the same session (fresh conversation); recreates the tmux session if it is gone."""
         self._revived.pop(sid, None)   # started again by the owner: no longer « brought back by » a session
+        self._clear_stop(sid)
         d = self.get(sid)
         cmd = self.command_for(d)
         there = self._in_sandbox(d)
@@ -1405,9 +1504,123 @@ class Sessions:
             self.tmux.respawn(d["tmux"], d["cwd"], cmd)
         return self.get(sid)
 
-    def stop(self, sid: str) -> dict:
-        self.tmux.kill(self.tmux_name(sid))
+    def stop(self, sid: str, reason: str = "") -> dict:
+        """The owner stops a session (its Stop button): what it was doing is kept, like a stop by an agent (Loop 51a)."""
+        if self._running(sid):
+            self._stop_recorded(sid, "owner", "you", reason)
+        else:
+            self.tmux.kill(self.tmux_name(sid))
         return self.get(sid)
+
+    # ---------------------------------------------------------------- Loop 51a: stopping a session, said and kept
+    # Owner, 2026-12-02: « stop_session natif pour sessions autorisées, interne/externe et enfants, arrêt propre avec
+    # état final et conservation du contexte, politique explicite pour descendants et sessions actives … pas de
+    # suppression implicite ». A stop ends the session's terminal; its record, its conversation (resume brings it back)
+    # and its Brain key stay. Archive and remove stay the owner's.
+    def _running(self, sid: str) -> bool:
+        t = self.tmux.sessions().get(self.tmux_name(sid))
+        return t is not None and not t.pane_dead
+
+    def _ancestors(self, sid: str) -> set:
+        out, seen = set(), set()
+        cur = (self.store.get(sid) or {}).get("parent", "")
+        while cur and cur not in seen:
+            seen.add(cur)
+            out.add(cur)
+            cur = (self.store.get(cur) or {}).get("parent", "")
+        return out
+
+    def client_reaches(self, client: dict, sid: str) -> bool:
+        """A session the client started, or one started under it (its descendants)."""
+        mine = {r["id"] for r in self.store.all() if r.get("client") == client["id"]}
+        return sid in mine or bool(self._ancestors(sid) & mine)
+
+    def stoppable_by(self, sid: str, by: str = "", client: dict | None = None) -> dict:
+        """The session, when `by` (a session of Agent Manager) or `client` (from outside) may stop or interrupt it:
+        an agent, its descendants; a client, the sessions it started and theirs. Otherwise why not."""
+        rec = self.store.get(sid)
+        if not rec:
+            raise KeyError(sid)
+        if client is None and not by:
+            raise PermissionError("only a session of Agent Manager, or a client the owner made, may stop a session")
+        if by and not self.store.get(by):
+            raise PermissionError("only a session of Agent Manager may stop a session")
+        if by and by == sid:
+            raise PermissionError("a session does not stop itself: end your turn instead")
+        if rec.get("archived"):
+            raise PermissionError("this session is archived: the owner put it away")
+        if rec.get("role") == "orchestrator":
+            raise PermissionError("the orchestrator is the owner's: only the owner stops it")
+        if self.sandboxes.by_session(sid):
+            raise PermissionError("this session runs on a cloud machine: pause the machine (stop_machine) or ask the owner")
+        if client is not None:
+            if client["level"] != "drive":
+                raise PermissionError("this client may only read (level read)")
+            if not self.client_reaches(client, sid):
+                raise PermissionError("you may only stop sessions you started and the sessions they started; "
+                                      "the owner stops the others in Agent Manager")
+        elif by not in self._ancestors(sid):
+            raise PermissionError("you may only stop sessions you started (and the sessions they started); "
+                                  "the owner stops the others in Agent Manager")
+        return rec
+
+    @staticmethod
+    def _reason(text: str) -> str:
+        text = "".join(c for c in str(text or "") if c == " " or (ord(c) >= 32 and ord(c) != 127)).strip()
+        return text[:300]
+
+    def _stop_recorded(self, sid: str, by: str, by_name: str, reason: str) -> dict:
+        """Ends the session's terminal after writing down what it was doing (masked: what a client may read)."""
+        from .mcp_clients import mask
+        d = self.get(sid)
+        known = self.known_secret_hashes()
+        screen = "\n".join(self._screen_tail(sid).rstrip("\n").splitlines()[-30:])
+        final = {"activity": d.get("activity", ""), "message": mask(str(d.get("message") or ""), known),
+                 "conversation": self.last_conversation(sid) or str(d.get("conversation") or ""),
+                 "pending_approval": d.get("activity") == "approval", "screen": mask(screen, known)}
+        self.tmux.kill(self.tmux_name(sid))   # tmux hangs up: the agent ends, its conversation is already on disk
+        at = time.time()
+        self.store.update(sid, stopped_at=at, stopped_by=by, stopped_by_name=by_name, stop_reason=reason,
+                          final_state=json.dumps(final, ensure_ascii=False))
+        self._log(sid, {"by": by, "stopped": reason or "(no reason given)"})
+        return {"id": sid, "name": d["name"], "at": at, "by_name": by_name, "reason": reason, "final": final}
+
+    def stop_by(self, sid: str, mode: str = "stop", reason: str = "", descendants: str = "refuse",
+                by: str = "", client: dict | None = None) -> dict:
+        """stop_session (MCP). interrupt: Escape (Ctrl-C in a shell), the session keeps running. stop: its terminal
+        ends, what it was doing is kept, resume brings it back on its conversation. A session with sessions still
+        running under it is not stopped, unless descendants is « cascade »: then the deepest go first, each kept."""
+        rec = self.stoppable_by(sid, by, client)
+        if by:
+            who, who_name = by, str((self.store.get(by) or {}).get("name", ""))
+        else:
+            who, who_name = "client:" + client["id"], str(client["name"])
+        reason = self._reason(reason)
+        if mode == "interrupt":
+            if not self._running(sid):
+                raise ValueError("this session is not running")
+            self.tmux.run("send-keys", "-t", self.tmux_name(sid), "C-c" if rec["tool"] == "shell" else "Escape")
+            self._log(sid, {"by": who, "interrupted": reason or "(no reason given)"})
+            return {"interrupted": sid, "name": rec["name"], "note": "its current turn is interrupted; it keeps running"}
+        if mode != "stop":
+            raise ValueError("mode: interrupt or stop")
+        if descendants not in ("refuse", "cascade"):
+            raise ValueError("descendants: refuse or cascade")
+        under = [d for d in self.descendants(sid) if self._running(d["id"])]
+        if under and descendants != "cascade":
+            raise ValueError("sessions still run under it: " + ", ".join(f"« {d['name']} » ({d['id']})" for d in under)
+                             + ". Stop them first, or ask again with descendants: cascade")
+        if any(self.sandboxes.by_session(d["id"]) for d in under):
+            raise PermissionError("a session under it runs on a cloud machine: the owner stops that one")
+        if not under and not self._running(sid):
+            raise ValueError("this session has already ended (restart_session brings it back)")
+        order = sorted(under, key=lambda d: -self.depth_of(d["id"])) + ([rec] if self._running(sid) else [])
+        return {"stopped": [self._stop_recorded(d["id"], who, who_name, reason) for d in order],
+                "note": "ended, nothing deleted: resume or restart_session brings each one back on its conversation"}
+
+    def _clear_stop(self, sid: str) -> None:
+        if (self.store.get(sid) or {}).get("stopped_at"):
+            self.store.update(sid, stopped_at=0, stopped_by="", stopped_by_name="", stop_reason="", final_state="")
 
     def remove(self, sid: str) -> None:
         rec = self.store.get(sid) or {}
@@ -1811,6 +2024,7 @@ class Sessions:
     def resume(self, sid: str, conversation: str = "") -> dict:
         """Starts the session again on its own conversation (the latest one unless told), so no context is lost."""
         self._revived.pop(sid, None)
+        self._clear_stop(sid)
         d = self.get(sid)
         if d["tool"] == "shell":
             return self.restart(sid)

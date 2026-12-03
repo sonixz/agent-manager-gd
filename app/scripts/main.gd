@@ -2103,6 +2103,11 @@ func _render_header() -> void:
 	if s and s.get("revived") is Dictionary:   # restart_session: which session brought it back, and when
 		var rv: Dictionary = s["revived"]
 		meta += "  ·  ↻ brought back by « %s » at %s" % [str(rv.get("by_name", "a session")), Time.get_time_string_from_unix_time(int(float(rv.get("at", 0))) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60).left(5)]
+	if s and s.get("stopped") is Dictionary:   # Loop 51a: who stopped it, when and why (resume brings it back)
+		var st: Dictionary = s["stopped"]
+		meta += "  ·  ■ stopped by « %s » at %s" % [str(st.get("by_name", "")), Time.get_time_string_from_unix_time(int(float(st.get("at", 0))) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60).left(5)]
+		if str(st.get("reason", "")) != "":
+			meta += ": " + str(st["reason"]).left(80)
 	header_meta.text = meta
 	var look := SessionCard.brain_look(brain_info(str(s.get("id", ""))), s and str(s.get("tool", "")) != "shell")
 	header_brain.visible = s and look[0] != ""
@@ -7905,10 +7910,13 @@ func _connect_rows() -> Array:
 func _load_clients() -> void:
 	var r := await engine.call_api("GET", "/mcp-clients")
 	var repos := await engine.call_api("GET", "/repos")
+	var mcps := await engine.call_api("GET", "/mcp")
+	var experts := await engine.call_api("GET", "/experts")
 	if r.has("error"):
 		_toast(str(r["error"]))
 		return
-	clients_last = {"clients": r.get("clients", []), "repos": repos.get("repos", [])}
+	clients_last = {"clients": r.get("clients", []), "repos": repos.get("repos", []),
+		"mcps": mcps.get("servers", []), "experts": experts.get("experts", [])}
 	_render_clients()
 
 
@@ -7994,6 +8002,7 @@ func _client_card(c: Dictionary, repos: Array) -> Control:
 		if repos.is_empty():
 			rl.add_child(_muted("none connected yet (Repos)"))
 		v.add_child(rl)
+		v.add_child(_client_profile(c))
 	var line := str(c.get("command", ""))
 	var lh := _muted("The command the tunnel starts (its profile's mcp › commands › command):")
 	lh.add_theme_font_size_override("font_size", 12)
@@ -8011,6 +8020,97 @@ func _client_card(c: Dictionary, repos: Array) -> Control:
 		_toast("Copied: paste it in the tunnel's profile")))
 	v.add_child(crow)
 	return card
+
+
+# Loop 51b: what the client's sessions start with, said out loud and set here (a call may narrow it, never widen it)
+func _set_client_profile(cid: String, change: Dictionary, done: String) -> void:
+	var res := await engine.call_api("POST", "/mcp-clients/%s/set" % cid, {"profile": change})
+	_toast(str(res["error"]) if res.has("error") else done)
+	await _load_clients()
+
+
+func _client_profile(c: Dictionary) -> Control:
+	var cid := str(c["id"])
+	var who := str(c["name"])
+	var p: Dictionary = c.get("profile", {})
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	if bool(c.get("profile_legacy", false)):
+		var legacy := HBoxContainer.new()
+		legacy.add_theme_constant_override("separation", 8)
+		var why := _muted("Made before Loop 51: its sessions start without Remote Control and do not document themselves in the Second Brain. Nothing changes until you choose.")
+		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		why.size_flags_horizontal = SIZE_EXPAND_FILL
+		why.add_theme_font_size_override("font_size", 12)
+		why.add_theme_color_override("font_color", AmTheme.col("WARN"))
+		legacy.add_child(why)
+		legacy.add_child(_small("Use the new defaults", func() -> void:
+			_set_client_profile(cid, {"accept_defaults": true}, "%s: its sessions now start with Remote Control and document themselves" % who),
+			"Remote Control on, documenting on, the Second Brain on; its level stays at most its cap"))
+		box.add_child(legacy)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 10)
+	var head := _muted("Its sessions start with:")
+	head.add_theme_font_size_override("font_size", 12)
+	row.add_child(head)
+	var cap := str(c.get("cap", "edits"))
+	var order := ["ask", "edits", "auto"]
+	var levels := ["", "ask", "edits", "auto"]
+	var lvl := OptionButton.new()
+	lvl.add_item("its cap (%s)" % cap)
+	for x in order:
+		lvl.add_item("« %s »" % x)
+	for i in range(1, 4):
+		lvl.set_item_disabled(i, order.find(levels[i]) > order.find(cap))
+	lvl.selected = maxi(0, levels.find(str(p.get("level", ""))))
+	lvl.tooltip_text = "The level its sessions start at; never above its cap"
+	lvl.item_selected.connect(func(i: int) -> void:
+		_set_client_profile(cid, {"level": levels[i]}, "%s: its sessions start at %s" % [who, lvl.get_item_text(i)]))
+	row.add_child(lvl)
+	for item in [["brain", "Second Brain", "Each session gets its own key to the Second Brain (it proposes, you approve)"],
+			["document", "documents itself", "Claude Code writes its journal in the Second Brain as it works"],
+			["remote", "Remote Control", "Claude Code's Remote Control: you follow the session from claude.ai/code or the Claude app"]]:
+		var cb := CheckBox.new()
+		cb.text = item[1]
+		cb.tooltip_text = item[2]
+		cb.add_theme_font_size_override("font_size", 12)
+		cb.button_pressed = bool(p.get(item[0], false))
+		var key: String = item[0]
+		var label: String = item[1]
+		cb.toggled.connect(func(on: bool) -> void:
+			_set_client_profile(cid, {key: on}, "%s: %s %s" % [who, label, "on" if on else "off"]))
+		row.add_child(cb)
+	box.add_child(row)
+	for kind in [["mcps", "MCP servers it may give them:", clients_last.get("mcps", []), "none in ⌁ MCP yet"],
+			["experts", "Experts it may launch:", clients_last.get("experts", []), "no expert yet"]]:
+		var fl := HFlowContainer.new()
+		fl.add_theme_constant_override("h_separation", 10)
+		var h := _muted(kind[1])
+		h.add_theme_font_size_override("font_size", 12)
+		fl.add_child(h)
+		var field: String = kind[0]
+		var ticked: Array = p.get(field, [])
+		for it in kind[2]:
+			var nm := str(it.get("name", ""))
+			var cb := CheckBox.new()
+			cb.text = nm
+			cb.add_theme_font_size_override("font_size", 12)
+			cb.button_pressed = nm in ticked
+			if field == "experts" and not (it.get("secrets", []) as Array).is_empty():
+				cb.disabled = true
+				cb.tooltip_text = "It needs secrets: a client never gets one, you launch it yourself"
+			cb.toggled.connect(func(on: bool) -> void:
+				var now: Array = ticked.duplicate()
+				if on and not (nm in now):
+					now.append(nm)
+				elif not on:
+					now.erase(nm)
+				_set_client_profile(cid, {field: now}, ("%s may give %s" if on else "%s no longer gives %s") % [who, nm]))
+			fl.add_child(cb)
+		if (kind[2] as Array).is_empty():
+			fl.add_child(_muted(kind[3]))
+		box.add_child(fl)
+	return box
 
 
 func _client_form() -> Control:

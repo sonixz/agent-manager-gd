@@ -14,6 +14,11 @@ Levels:
   those, and only those; their level never above the client's cap. Never a shell, a cloud machine, a port, an
   expert's secrets, nor a session it did not start.
 Revoking deletes the token at once: the next call gets 401.
+
+Loop 51b: each client has a launch profile, the defaults and the ceiling of the sessions it starts: the level (at most
+its cap), the Second Brain, documenting, Claude Code's Remote Control, and the MCP servers and experts the owner ticked
+for it. A call may narrow it, never widen it. A client made before Loop 51 keeps its Loop 50 behaviour (no Remote
+Control, no documenting by default) until the owner accepts the new defaults in its card.
 """
 from __future__ import annotations
 
@@ -46,6 +51,11 @@ CREATE TABLE IF NOT EXISTS mcp_clients (
 );
 """
 
+# Loop 51b: the launch profile of a client's sessions. A new client gets DEFAULT_PROFILE; one made before Loop 51 has
+# none stored and keeps LEGACY_PROFILE (its Loop 50 behaviour) until the owner accepts the new defaults.
+DEFAULT_PROFILE = {"level": "", "brain": True, "document": True, "remote": True, "mcps": [], "experts": []}
+LEGACY_PROFILE = {"level": "", "brain": True, "document": False, "remote": False, "mcps": [], "experts": []}
+
 
 def _sha(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
@@ -57,6 +67,8 @@ class McpClients:
         self.folder = os.path.join(home, "mcp-clients")
         with closing(self._db()) as db, db:
             db.executescript(SCHEMA)
+            if "profile" not in {r[1] for r in db.execute("PRAGMA table_info(mcp_clients)")}:   # Loop 51b
+                db.execute("ALTER TABLE mcp_clients ADD COLUMN profile TEXT NOT NULL DEFAULT ''")
 
     def _db(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=5)
@@ -71,7 +83,42 @@ class McpClients:
         d = dict(r)
         d.pop("token_sha256", None)
         d["repos"] = json.loads(d.get("repos") or "[]")
+        stored = d.pop("profile", "") or ""
+        d["profile_legacy"] = not stored
+        d["profile"] = McpClients._profile_out(json.loads(stored) if stored else LEGACY_PROFILE, d.get("cap", "edits"))
         return d
+
+    @staticmethod
+    def _profile_out(p: dict, cap: str) -> dict:
+        """A profile as used: every key present, its level never above the cap (lowering the cap lowers it too)."""
+        out = {**LEGACY_PROFILE, **{k: v for k, v in (p or {}).items() if k in LEGACY_PROFILE}}
+        if out["level"] and (out["level"] not in CAPS or CAPS.index(out["level"]) > CAPS.index(cap if cap in CAPS else "edits")):
+            out["level"] = ""
+        return out
+
+    @staticmethod
+    def _profile_check(p: dict, cap: str) -> str:
+        """The profile the owner sets, checked: the level at most the cap, booleans, names."""
+        if not isinstance(p, dict):
+            raise ValueError("profile: an object")
+        unknown = [k for k in p if k not in DEFAULT_PROFILE]
+        if unknown:
+            raise ValueError("profile: unknown " + ", ".join(sorted(unknown)))
+        out = {**DEFAULT_PROFILE, **p}
+        lvl = str(out["level"] or "")
+        if lvl and lvl not in CAPS:
+            raise ValueError("profile level: ask, edits or auto (or empty: its cap)")
+        if lvl and CAPS.index(lvl) > CAPS.index(cap):
+            raise ValueError(f"profile level « {lvl} » is above its cap « {cap} »")
+        for k in ("brain", "document", "remote"):
+            if not isinstance(out[k], bool):
+                raise ValueError(f"profile {k}: true or false")
+        for k in ("mcps", "experts"):
+            if not isinstance(out[k], list) or not all(isinstance(x, str) and 0 < len(x) <= 80 for x in out[k]):
+                raise ValueError(f"profile {k}: a list of names")
+            out[k] = list(dict.fromkeys(out[k]))
+        out["level"] = lvl
+        return json.dumps(out, ensure_ascii=False)
 
     def all(self) -> list[dict]:
         with closing(self._db()) as db:
@@ -105,15 +152,28 @@ class McpClients:
         with os.fdopen(fd, "w") as f:
             f.write(token)
         with closing(self._db()) as db, db:
-            db.execute("INSERT INTO mcp_clients (id, name, level, cap, repos, token_sha256, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                       (cid, name, level, cap, rj, _sha(token), time.time()))
+            db.execute("INSERT INTO mcp_clients (id, name, level, cap, repos, token_sha256, created, profile) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                       (cid, name, level, cap, rj, _sha(token), time.time(), self._profile_check(DEFAULT_PROFILE, cap)))
         return self.get(cid)
 
-    def set(self, cid: str, level: str | None = None, cap: str | None = None, repos: list | None = None) -> dict:
+    def set(self, cid: str, level: str | None = None, cap: str | None = None, repos: list | None = None,
+            profile: dict | None = None) -> dict:
+        """Its level, cap, repositories, and (Loop 51b) its launch profile: a dict of the keys to change, or
+        {"accept_defaults": true} to take the new defaults. The profile's level stays at most the cap."""
         cur = self.get(cid)
         level, cap, rj = self._check(level or cur["level"], cap or cur["cap"], cur["repos"] if repos is None else repos)
+        pj = None
+        if profile is not None:
+            if profile.get("accept_defaults"):
+                pj = self._profile_check({**DEFAULT_PROFILE, "mcps": cur["profile"]["mcps"], "experts": cur["profile"]["experts"]}, cap)
+            else:
+                pj = self._profile_check({**cur["profile"], **profile}, cap)
+        elif not cur["profile_legacy"]:   # a lower cap lowers the profile's level with it
+            pj = json.dumps(self._profile_out(cur["profile"], cap), ensure_ascii=False)
         with closing(self._db()) as db, db:
             db.execute("UPDATE mcp_clients SET level = ?, cap = ?, repos = ? WHERE id = ?", (level, cap, rj, cid))
+            if pj is not None:
+                db.execute("UPDATE mcp_clients SET profile = ? WHERE id = ?", (pj, cid))
         return self.get(cid)
 
     def revoke(self, cid: str) -> dict:
