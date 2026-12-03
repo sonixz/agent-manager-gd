@@ -186,6 +186,15 @@ class LaunchTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="agmgd-exl-")
         os.environ["AGMGD_KEYS_PLAIN"] = "1"
+        # stand-ins for Claude Code and Codex: never the real tools (on GitHub there are none, and a command that ends
+        # at once took the tmux server with it before the session was set up: « no server running »)
+        bin_dir = os.path.join(self.tmp, "bin")
+        os.makedirs(bin_dir)
+        for tool in ("claude", "codex"):
+            write(os.path.join(bin_dir, tool), "#!/usr/bin/env python3\nimport sys\nfor line in sys.stdin:\n    pass\n")
+            os.chmod(os.path.join(bin_dir, tool), 0o755)
+        self.old_path = os.environ["PATH"]
+        os.environ["PATH"] = bin_dir + os.pathsep + self.old_path
         self.tmux = Tmux("agmgd-exl-test", tmpdir=self.tmp)
         self.s = Sessions(Store(os.path.join(self.tmp, "s.sqlite3")), self.tmux, self.tmp, None)
         own = os.path.join(self.s.experts.root(), "skills", "discord-api")
@@ -198,6 +207,7 @@ class LaunchTest(unittest.TestCase):
 
     def tearDown(self):
         os.environ.pop("AGMGD_KEYS_PLAIN", None)
+        os.environ["PATH"] = self.old_path
         self.tmux.kill_server()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
