@@ -5,6 +5,21 @@ Newest first.
 
 ## Unreleased: alpha
 
+### The documentation catches up, and a plan to test it for real (Loop 54)
+- New in `docs/`: [ARCHITECTURE.md](docs/ARCHITECTURE.md) (Agent Manager, its two MCP faces, and the Second Brain and
+  loop0 as companions, never requirements), [MCP.md](docs/MCP.md) (the 16 tools of a client from outside and the 17
+  of an agent, with their parameters, real examples of `my_profile`, `start_session` with `require`,
+  `provision_plan`, `provision_repo` and `provision_status`, requested, applied and verified kept apart, and who may
+  do what), [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) (restarting the engine without touching tmux, an MCP
+  process or a ChatGPT tool list older than the code, reconnecting) and
+  [E2E-VALIDATION.md](docs/E2E-VALIDATION.md) (a versioned plan for the real end-to-end test, its matrix, and results
+  kept apart: real, observed, automated, not run).
+- The website: an « MCP » link in the menu, a « From outside » part on the home page (the path of a call, an
+  example), MCP examples, troubleshooting and « What is verified » in the Docs, a step in the ChatGPT guide for an old
+  tool list. The home page's MCP drawing no longer says six tools: there are seventeen.
+- README: thirteen How-to guides (it said twelve), the companions and clients from outside in its diagram, the new
+  pages. SECURITY.md says what clients from outside may do, and what Agent Manager cannot see.
+
 ### New projects, provisioned by a client you allow (Loop 53)
 - A client whose card says « provisions repositories » (off by default) makes a new project through MCP:
   `provision_plan` checks everything and changes nothing; `provision_repo` creates the GitHub repository (private

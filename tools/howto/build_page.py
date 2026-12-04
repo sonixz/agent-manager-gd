@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "public" / "assets" / "howto"
 PAGE = ROOT / "public" / "howto.html"
-VERSION = "2026-12-02a"
+VERSION = "2026-12-04a"
 
 spec = importlib.util.spec_from_file_location("guides", ROOT / "tools" / "howto" / "guides.py")
 guides = importlib.util.module_from_spec(spec)
@@ -107,6 +107,7 @@ def page(done: list[dict], coming: list[tuple[str, str]]) -> str:
         <li><a href="index.html#features">Features</a></li>
         <li><a href="howto.html" aria-current="page">How-to</a></li>
         <li><a href="docs.html">Docs</a></li>
+        <li><a href="docs.html#mcp-clients">MCP</a></li>
         <li><a href="index.html#loops">Loops</a></li>
         <li><a href="https://github.com/sonixz/agent-manager-gd" class="nav-cta" rel="noopener">GitHub</a></li>
       </ul>

@@ -10,7 +10,7 @@
   <meta property="og:description" content="Every coding agent. One control room. Your Second Brain in every session.">
   <meta property="og:image" content="assets/showcase/hero-grid.webp">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=2026-11-13l">
+  <link rel="stylesheet" href="css/style.css?v=2026-12-04a">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -28,6 +28,7 @@
         <li><a href="index.html#features">Features</a></li>
         <li><a href="howto.html">How-to</a></li>
         <li><a href="docs.html" aria-current="page">Docs</a></li>
+        <li><a href="docs.html#mcp-clients">MCP</a></li>
         <li><a href="index.html#loops">Loops</a></li>
         <li><a href="https://github.com/sonixz/agent-manager-gd" class="nav-cta" rel="noopener">GitHub</a></li>
       </ul>
@@ -66,6 +67,8 @@
         <p class="group">Connect</p>
         <a href="#brain">The Second Brain</a>
         <a href="#mcp">Agent Manager's MCP server</a>
+        <a href="#mcp-clients">Clients from outside: ChatGPT</a>
+        <a href="#mcp-examples">MCP examples</a>
         <a href="#orchestrator">The orchestrator</a>
         <a href="#repos">Repositories and their keys</a>
         <a href="#brain-trust">Brain: filing without waiting</a>
@@ -79,6 +82,7 @@
         <a href="#api">Local engine and settings</a>
         <a href="#security">Security and privacy</a>
         <a href="#troubleshooting">Troubleshooting</a>
+        <a href="#validation">What is verified</a>
       </nav>
 
       <article class="doc">
@@ -175,6 +179,14 @@
           Manager adds, for that session only, the hooks that report its state, its MCP servers, and (when asked) a
           short system note: never a change to your global settings, and it never reads, copies or relays your
           subscription tokens.</p>
+        <p><b>Inside and outside.</b> Agent Manager's own MCP server has two faces. Inside, every Claude Code or Codex
+          session gets it (<code>agent-manager</code>) and acts as itself: it looks at every session and drives only
+          the sessions it started. Outside, a client you make (ChatGPT, through OpenAI's tunnel) reaches the same program
+          with a key and a level of its own, on routes the engine keeps for clients. Two other MCP servers often sit
+          beside it and are <b>not</b> Agent Manager's: the Second Brain's (a key per session) and the ones you add in
+          ⌁ MCP, such as <code>loop0</code>. Neither is needed: without them Agent Manager works the same, and a launch
+          that requires one says so. The diagrams are in
+          <a href="https://github.com/sonixz/agent-manager-gd/blob/main/docs/ARCHITECTURE.md" rel="noopener">docs/ARCHITECTURE.md</a>.</p>
 
         <h2 id="data">Where your data lives</h2>
         <table>
@@ -416,7 +428,9 @@
         <p>Turn it off with <code>AGMGD_BRAIN=off</code> in the engine's environment.</p>
 
         <h2 id="mcp">Agent Manager's MCP server</h2>
-        <p>Every agent session is offered Agent Manager's own MCP server, <code>agent-manager</code>:</p>
+        <p>Every agent session is offered Agent Manager's own MCP server, <code>agent-manager</code>: seventeen tools,
+          and seven more for the <a href="#orchestrator">orchestrator</a>. Every rule below is checked by the engine, not
+          by the tool list.</p>
         <table>
           <tr><th>Tool</th><th>Does</th><th>On</th></tr>
           <tr><td><code>list_sessions</code></td><td>every session and its state</td><td>any session</td></tr>
@@ -457,8 +471,8 @@
           checked by the engine on every call. What ChatGPT reads goes through OpenAI.</p>
         <table>
           <tr><th>Level</th><th>Tools</th><th>Limits</th></tr>
-          <tr><td>◉ Reads</td><td><code>list_sessions</code>, <code>session_status</code>, <code>read_screen</code>, <code>list_experts</code></td><td>screens and messages with secrets masked (••••): your keys and the vault's values, and the usual shapes of keys and tokens; best effort</td></tr>
-          <tr><td>▶ Drives</td><td>those, and <code>my_profile</code>, <code>list_repos</code>, <code>start_session</code> (with a first message), <code>send_to_session</code>, <code>wait_for_session</code>, <code>stop_session</code>, <code>list_delegations</code>, <code>attach_session</code>, <code>detach_session</code></td><td>Claude Code or Codex only, never a shell; only in the repositories you tick for it; at most the level you choose (ask, edits or auto; edits by default); writes only to the sessions it started and those you lend it, in words: no slash command, no « ! » line, no control keys; stops only the sessions it started and theirs. No cloud machine, no port, no expert's secrets.</td></tr>
+          <tr><td>◉ Reads (4 tools)</td><td><code>list_sessions</code>, <code>session_status</code>, <code>read_screen</code>, <code>list_experts</code></td><td>screens and messages with secrets masked (••••): your keys and the vault's values, and the usual shapes of keys and tokens; best effort</td></tr>
+          <tr><td>▶ Drives (16 tools)</td><td>those, and <code>my_profile</code>, <code>list_repos</code>, <code>start_session</code> (with a first message), <code>send_to_session</code>, <code>wait_for_session</code>, <code>stop_session</code>, <code>list_delegations</code>, <code>attach_session</code>, <code>detach_session</code>, and <code>provision_plan</code>, <code>provision_repo</code>, <code>provision_status</code> (refused until you allow <a href="#client-provision">provisioning</a>)</td><td>Claude Code or Codex only, never a shell; only in the repositories you tick for it; at most the level you choose (ask, edits or auto; edits by default); writes only to the sessions it started and those you lend it, in words: no slash command, no « ! » line, no control keys; stops only the sessions it started and theirs. No cloud machine, no port, no expert's secrets.</td></tr>
         </table>
         <p>Each client has its own key, written in Agent Manager's folder (<code>mcp-clients/</code>, readable by you only and
           closed to every agent) for the command the tunnel starts: <code>python3 …/engine/mcp_agents.py --client &lt;id&gt;</code>;
@@ -544,6 +558,29 @@
           every write (a level you raised since is refused). <b>Take back</b> ends the loan at once; removing the client
           ends all of them. The session's header says « ⇄ lent to » whom. Never a shell, the orchestrator, an archived
           session or one on a cloud machine.</p>
+
+        <h3 id="mcp-examples">Examples, as a client sends them</h3>
+        <p>A session that must start complete, in a repository ticked for the client:</p>
+<pre class="term"><span class="c">// start_session</span>
+{"name": "Fix the broken links", "tool": "claude", "repo": "3873f41f", "worktree": true,
+ "prompt": "Find and fix the broken links of the website, run its checks, commit on your branch.",
+ "loop0": true, "require": ["remote", "brain", "document", "loop0"]}</pre>
+        <p>If one of the four cannot be on, nothing is made and the answer says why, for example
+          <code>not started, required but not allowed: remote: Remote Control is not on for this client</code>. Started,
+          its <code>launch</code> keeps three things apart: what was <b>requested</b>, what was <b>applied</b> (and the
+          <code>differences</code>), and each connection's state. Remote Control and the MCP servers stay
+          <code>unverified</code> by design: only you (on claude.ai) or the agent (by calling the server) can see them work.</p>
+        <p>A new project, plan first, then the same arguments to make it:</p>
+<pre class="term"><span class="c">// provision_plan, then provision_repo</span>
+{"name": "my-throwaway-check", "visibility": "private", "write": true}
+<span class="c">// provision_plan answers, nothing changed:</span>
+{"ready": true, "checks": [{"check": "permission", "ok": true}, {"check": "root", "ok": true}, …11 in all],
+ "steps": {"create": {"state": "to do"}, …, "give": {"state": "to do"}}}
+<span class="c">// provision_repo stopped at a step answers:</span>
+{"provision": "a1b2c3d4", "state": "partial", "error": "stopped at « deploy_key »: …"}
+<span class="c">// call provision_repo again with the same name: it goes on from there; provision_status reads it</span></pre>
+        <p>Every tool with its parameters, real answers, the privilege table and how to undo a project:
+          <a href="https://github.com/sonixz/agent-manager-gd/blob/main/docs/MCP.md" rel="noopener">docs/MCP.md</a>.</p>
 
         <h2 id="mcp-servers">Your MCP servers</h2>
         <p><b>⌁ MCP</b>, in the top bar, holds the MCP servers you add for your agents (Agent Manager's own two,
@@ -948,6 +985,9 @@
           <li><b>Agents among themselves</b>: through MCP they can read any screen but write only to their own children,
             and never approve.</li>
           <li><b>The Brain</b>: agents only propose; the archivist and your rules decide, and nothing is ever erased.</li>
+          <li><b>Clients from outside</b>: each has its own key (only its hash is kept), a level the engine checks on
+            every call, a cap, the repositories you tick; provisioning is off until you allow it. They never get a
+            shell, a cloud machine, a port, a private key or gh's token. What ChatGPT reads goes through OpenAI.</li>
         </ul>
 
         <h2 id="troubleshooting">Troubleshooting</h2>
@@ -967,9 +1007,33 @@
         <details class="trouble" open><summary>Voice does nothing</summary><ul>
           <li>Check the OpenAI key in Keys, the microphone permission, and the toast's message. A 403 means the key's
             project does not allow a transcription model: allow one in its limits.</li></ul></details>
+        <details class="trouble" open><summary>Restart the engine, never tmux</summary><ul>
+          <li>The engine and your sessions are separate: <code>curl -s http://127.0.0.1:8790/health</code> says whether the
+            engine answers, <code>tmux -L agmgd ls</code> lists your sessions. Quit the app; if an engine is still on the
+            port, stop that one only (<code>pkill -f "^python3 -m engine --port 8790"</code>); start the app again. Every
+            session is still there. Never <code>tmux kill-server</code>: it ends them all.</li></ul></details>
+        <details class="trouble" open><summary>ChatGPT sees old tools, or only four</summary><ul>
+          <li>Four tools: the client is at <b>◉ Reads</b>. A tool missing after an update: the tunnel's MCP process
+            still runs the old code (stop <code>tunnel-client run</code> with Ctrl+C and run it again), and ChatGPT keeps
+            the list it read last (refresh the connector in its settings). The three provisioning tools are listed for
+            every « Drives » client; <code>my_profile</code>'s <code>provisioning.note</code> says what is missing.</li></ul></details>
+        <details class="trouble" open><summary>A session lacks an MCP server, or require refuses it</summary><ul>
+          <li>In Claude Code, <code>/mcp</code> shows its servers and reconnects one. Servers are written when a session
+            starts: <b>Restart</b> it (the conversation is kept). <code>require</code> refusing <code>loop0</code>: it must
+            be in ⌁ MCP under that name and allowed for the client; refusing <code>brain</code>: start Second Brain GD.
+            More in <a href="https://github.com/sonixz/agent-manager-gd/blob/main/docs/TROUBLESHOOTING.md" rel="noopener">docs/TROUBLESHOOTING.md</a>.</li></ul></details>
         <details class="trouble" open><summary>Something in the terminal looks wrong</summary><ul>
           <li>Accents, colours, keys or speed: that is a bug, and a regression for us. Please report it with what you
             ran.</li></ul></details>
+
+        <h2 id="validation">What is verified, and what is not yet</h2>
+        <p>The engine's tests check every rule above with stand-ins (a fake gh, bare git repositories, temporary keys).
+          On the owner's computer, on 2026-12-04: ChatGPT read 16 tools and its profile, and a plan for a private
+          throw-away repository came back ready with 11 of 11 checks, nothing created; a session started by ChatGPT with
+          the four launch options required got all four, and the Second Brain saw it working. <b>Not verified for real
+          yet</b>: making a repository on GitHub through a client, its deploy key and clone, a session in it, and Remote
+          Control seen on claude.ai. The plan to check them, step by step, with the results kept apart by kind of
+          evidence: <a href="https://github.com/sonixz/agent-manager-gd/blob/main/docs/E2E-VALIDATION.md" rel="noopener">docs/E2E-VALIDATION.md</a>.</p>
       </article>
     </div>
   </main>
@@ -980,6 +1044,6 @@
       <span><a href="index.html">Home</a> · <a href="howto.html">How-to</a> · <a href="docs.html">Docs</a> · <a href="https://github.com/sonixz/agent-manager-gd" rel="noopener">GitHub</a></span>
     </div>
   </footer>
-  <script src="js/main.js?v=2026-11-13l"></script>
+  <script src="js/main.js?v=2026-12-04a"></script>
 </body>
 </html>

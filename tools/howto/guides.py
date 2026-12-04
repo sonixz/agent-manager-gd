@@ -270,8 +270,13 @@ guide(
      ("ChatGPT says the tool does not answer.", "The terminal where <code>run</code> runs was closed, or the app "
       "is closed: start them again. The card's last call says whether anything came through."),
      ("ChatGPT sees the sessions but cannot start one.", "Its level is <b>◉ Reads</b>, or no repository is ticked "
-      "for it, or it asked for a shell: the answer it got says which.")],
-    [("Clients from outside", "docs.html#mcp-clients"), ("Agent Manager's MCP server", "docs.html#mcp")])
+      "for it, or it asked for a shell: the answer it got says which."),
+     ("ChatGPT shows four tools, or misses one after an update.", "Four is the « Reads » level; « Drives » has "
+      "sixteen. After an update of Agent Manager, the tunnel's MCP process still runs the old code: stop "
+      "<code>run</code> with Ctrl+C and start it again, then refresh the connector in ChatGPT's settings, which keeps "
+      "the list it read last.")],
+    [("Clients from outside", "docs.html#mcp-clients"), ("MCP examples", "docs.html#mcp-examples"),
+     ("Agent Manager's MCP server", "docs.html#mcp")])
 
 guide(
     "brain-document", "A session that documents itself in the Brain", "Second Brain", 4,

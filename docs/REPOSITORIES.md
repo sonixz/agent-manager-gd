@@ -32,6 +32,25 @@ worktree or an open session running under it, with its sessions as dots). Openin
    a title, tick **Allow write access** (agents push their branch with it), save.
 4. Back in Agent Manager: **Check**. The line then says the key works, and when that was checked.
 
+## With your GitHub CLI (`gh`)
+
+When your own `gh` is logged in (the band at the top of Repos says so), a GitHub repository's line has **Add it with
+gh**: gh adds the repository's public key as its deploy key (write access ticked by default), then Agent Manager
+checks it and reads back from GitHub whether it may push. **+ New repository on GitHub** creates one under your
+account (private unless you choose Public, asked again), connects it with its own key and adds that key. Agent
+Manager runs your `gh` with your login; it never reads gh's token, and agents never get it. The visibility of an
+existing repository is never changed.
+
+## Made by a client you allow (Loop 53)
+
+A client from outside (ChatGPT) whose card says **provisions repositories** can do the same through MCP, in a root
+folder you name under **Repos › Provisioning by clients**: `provision_plan` (checks, changes nothing), then
+`provision_repo` (create, folder, connect, host key, deploy key, clone, check, give), each step recorded and taken up
+again after a failure. Only the public key goes to GitHub; GitHub's SSH host keys are read from GitHub's API before
+the first contact, and the clone runs with strict host key checking. Nothing that exists is taken over or deleted.
+The full reference, with real examples: [MCP.md](MCP.md#new-projects-provision_plan-provision_repo-provision_status).
+Undoing a project is yours: delete it on GitHub, **Disconnect** it here, remove its folder.
+
 ## Azure DevOps
 
 1. On the repository's page: **Clone › SSH**, and copy the address
@@ -59,7 +78,7 @@ you tick « In its own git branch »), and every git command in that session use
 |---|---|
 | Private key | `~/.local/share/agent-manager-gd/keys/<id>/id_ed25519`, or `id_rsa` for Azure DevOps (mode 0600, readable by you only) |
 | Public key | same folder, the same name with `.pub` (safe to share) |
-| Host keys seen | `~/.local/share/agent-manager-gd/keys/known_hosts` (accepted on first use) |
+| Host keys seen | `~/.local/share/agent-manager-gd/keys/known_hosts` (accepted on first use; for a project a client provisions, GitHub's published keys are added first and must match) |
 | Records | the engine database (address, folder, fingerprint, dates, sessions) — never the private key |
 
 The private key is never printed, logged, sent anywhere or written into a repository.

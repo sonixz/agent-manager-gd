@@ -95,11 +95,14 @@ flowchart LR
     Tmux --> A2["Codex"]
     Tmux --> A3["shell"]
     A1 -- "MCP" --> AM["Agent Manager MCP<br/>agents start agents"]
-    A1 -- "MCP, its own key" --> Brain["Second Brain GD"]
+    A1 -- "MCP, its own key" --> Brain["Second Brain GD<br/>(optional)"]
     A2 -- "MCP, its own key" --> Brain
     AM --> Engine
+    Tunnel["OpenAI tunnel-client<br/>(optional)"] -- "stdio, a client's key" --> AM
   end
+  A1 -. "MCP (optional)" .-> Loop0["loop0, or any server<br/>you add in ⌁ MCP"]
   Engine -. "SSH tunnel (optional)" .-> Fly["Fly.io sandbox"]
+  Tunnel -. "calls out over HTTPS" .-> OpenAI["api.openai.com<br/>ChatGPT"]
 ```
 
 - **Local-first.** Nothing leaves your computer unless you ask: agents talk to their own providers with your login;
@@ -108,6 +111,13 @@ flowchart LR
   copies or relays their login tokens.
 - **No silent downloads.** Nothing is installed behind your back; third-party binaries are fetched only on purpose,
   pinned and checked.
+- **Clients from outside, on your terms.** ChatGPT (or another MCP client) can reach the same MCP server through
+  OpenAI's tunnel, which calls out: no port is opened. Each client has its own key and a level the engine checks on
+  every call; it reads, or drives its own sessions in the repositories you tick, and makes a new private repository
+  only if you allow it. See [docs/MCP.md](docs/MCP.md).
+
+The Second Brain and loop0 are companions, not requirements: Agent Manager runs the same without them. More in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## The Second Brain
 
@@ -118,9 +128,11 @@ shares the same memory. Turn it off with `AGMGD_BRAIN=off`.
 ## Documentation
 
 - **Docs and How-to**: the project's website lives in [`public/`](public/). Open `public/index.html`, then *How-to*
-  (twelve guides, a real screenshot per step) and *Docs* (every feature, the MCP tools, the local API, security,
+  (thirteen guides, a real screenshot per step) and *Docs* (every feature, the MCP tools, the local API, security,
   troubleshooting).
 - [Install](docs/INSTALL.md) · [Repositories and their keys](docs/REPOSITORIES.md) · [Changelog](CHANGELOG.md)
+- [Architecture](docs/ARCHITECTURE.md) · [MCP reference: tools, examples, who may do what](docs/MCP.md) ·
+  [Troubleshooting the engine and MCP](docs/TROUBLESHOOTING.md) · [End-to-end validation plan](docs/E2E-VALIDATION.md)
 - [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## Status

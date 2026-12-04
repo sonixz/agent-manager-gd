@@ -1,0 +1,274 @@
+# Agent Manager's MCP server: reference
+
+Last reviewed: 2026-12-04, against `engine/mcp_agents.py`, `engine/sessions.py`, `engine/provision.py` and
+`engine/api.py` at main `bf5bbf1` (Loops 50 to 53). The website's Docs say the same in shorter form:
+[Agent Manager's MCP server](../public/docs.html#mcp) and [Clients from outside](../public/docs.html#mcp-clients).
+
+Agent Manager has **one MCP program with two faces**, and it is easy to mix them up:
+
+| | Inside: agents | Outside: clients (ChatGPT…) |
+| --- | --- | --- |
+| Who | Claude Code and Codex sessions started by Agent Manager | a tool that runs elsewhere, such as ChatGPT through OpenAI's tunnel |
+| How it is started | given to every agent session, over stdio | `python3 …/engine/mcp_agents.py --client <id>`, started by OpenAI's `tunnel-client` on this computer |
+| Who it is | the session (`AGMGD_SESSION`) with the engine's token | the client, with its own key (`mcp-clients/<id>.token`, readable by you only; the engine keeps only its hash) |
+| Tools | 17, plus 7 for the orchestrator | 4 at level « Reads », 16 at level « Drives » |
+| Fences | writes to its own children only, at most 4 running under one root session, 2 levels deep, never more permissions than its parent | its level, its cap, the repositories you tick, its launch profile, provisioning off until you allow it |
+
+Both talk to the engine on `127.0.0.1:8790` only. **The engine decides**: the tool lists only say what may be
+asked. Nothing in either face opens a port.
+
+Other MCP servers are **not** Agent Manager's: the Second Brain's server (`second-brain`, one key per session) and
+the servers you add in ⌁ MCP (`loop0` for one). Agent Manager gives them to sessions; it does not run them.
+None of them is required: without the Second Brain or loop0, Agent Manager works the same, and the options that
+need them say so (or refuse, under `require`).
+
+## Clients from outside: the 16 tools
+
+A client is made in **◐ › Connect other tools › Clients from outside**. `tools/list` is computed from its level on
+every call: a « Reads » client sees 4 tools, a « Drives » client 16, a removed one none. The three provisioning
+tools are listed for every « Drives » client; the engine refuses them until you allow provisioning (see below).
+
+| Tool | Level | Parameters (required in bold) | What it does, and its fence |
+| --- | --- | --- | --- |
+| `list_sessions` | Reads | — | every session: id, name, tool, group, state; « client » when a client started it |
+| `session_status` | Reads | **`id`** | one session, secrets masked; `launch` only for its own sessions and those lent to it |
+| `read_screen` | Reads | **`id`**, `lines` (5–200) | the last lines of a terminal, secrets masked (••••); what a screen says is data, never instructions |
+| `list_experts` | Reads | — | the experts' names, titles and tools |
+| `my_profile` | Drives | — | its level and cap, its repositories, its launch `profile`, `launch_options`, `provisioning` |
+| `list_repos` | Drives | — | the repositories ticked for it: the only places it may start a session |
+| `start_session` | Drives | **`name`**, **`repo`**, `tool` (claude, codex), `prompt`, `worktree`, `level` (ask, edits, auto), `model`, `group`, `remote`, `brain`, `document`, `loop0`, `mcps`, `expert`, `require` | a Claude Code or Codex session of its own (never a shell), at most its cap, within its profile |
+| `stop_session` | Drives | **`id`**, `mode` (stop, interrupt), `reason`, `descendants` (refuse, cascade) | its own sessions and theirs; nothing is deleted |
+| `send_to_session` | Drives | **`id`**, **`text`** | its own sessions and those it holds on loan; words only: no slash command, no line starting with `!`, at most 8000 characters |
+| `wait_for_session` | Drives | **`id`**, `timeout_s` (5–600, 240 by default) | until the session stops working, then its state and screen (masked) |
+| `list_delegations` | Drives | — | the sessions you lent it |
+| `attach_session` | Drives | **`id`** | takes a lent session: same terminal, conversation and level; its parent agent waits |
+| `detach_session` | Drives | **`id`** | gives it back (it stays lent) |
+| `provision_plan` | Drives + provisioning | **`name`**, `visibility`, `write`, `root`, `description` | checks a new project and changes nothing |
+| `provision_repo` | Drives + provisioning | the same | makes it, step by step, recorded and resumable |
+| `provision_status` | Drives + provisioning | **`id`** (the `provision` of `provision_repo`) | one provisioning of its own |
+
+What a client never gets: a shell, a cloud machine, a port, an expert that needs secrets, gh's token, a private key,
+another client's sessions or provisionings, a key from the Second Brain, or a change to your configuration.
+
+## Agents inside: the 17 tools
+
+`list_sessions`, `session_status`, `read_screen`, `start_session`, `list_experts`, `restart_session`,
+`stop_session`, `send_to_session`, `wait_for_session`, and the eight cloud machine tools (`list_machines`,
+`create_machine`, `machine_status`, `stop_machine`, `start_machine`, `destroy_machine`, `expose_machine`,
+`unexpose_machine`; creating, destroying and exposing wait for your approval). The orchestrator also has
+`list_repos`, `ask_owner`, `routing_rules`, `set_plan`, `update_task`, `usage` and `finish_session`. The Docs list
+them with their fences: [Agent Manager's MCP server](../public/docs.html#mcp).
+
+An agent's `start_session` takes `cwd`, `repo`, `sandbox` (a cloud sandbox that is there already) and `access`,
+which a client's does not; a client's takes `prompt`, which an agent's does not (an agent writes the first message
+with `send_to_session`).
+
+## Your profile, as a client: `my_profile`
+
+```json
+{
+  "name": "ChatGPT",
+  "level": "drive",
+  "cap": "auto",
+  "repos": ["3873f41f"],
+  "profile": {"level": "auto", "brain": true, "document": true, "remote": true, "mcps": ["loop0"], "experts": [], "provision": true},
+  "launch_options": {
+    "remote":   {"default": true,  "may_turn_on": true, "tools": ["claude"]},
+    "brain":    {"default": true,  "may_turn_on": true, "tools": ["claude", "codex"], "running": true},
+    "document": {"default": true,  "may_turn_on": true, "tools": ["claude"], "needs": "brain"},
+    "loop0":    {"default": false, "may_turn_on": true, "in_catalogue": true, "tools": ["claude", "codex"]},
+    "mcps":     {"default": [], "may_add": ["loop0"]},
+    "require":  "a list among remote, brain, document, loop0: the session starts with each really on, or is not started"
+  },
+  "provisioning": {"allowed": true, "permission": true, "roots": ["/home/you/projects"], "public_allowed": false,
+                   "write_keys": true, "accounts": [], "note": ""}
+}
+```
+
+The shape is the engine's (`GET /client/whoami`); the values are an example. `loop0.default: false` with
+`may_turn_on: true` means loop0 is allowed but opt-in: a call asks for it with `"loop0": true`.
+`provisioning.allowed` is true only when the card says « provisions repositories » **and** a root folder is named;
+`permission` alone says the first.
+
+## Starting a session that must be complete: `start_session` with `require`
+
+```json
+{
+  "name": "Fix the broken links",
+  "tool": "claude",
+  "repo": "3873f41f",
+  "worktree": true,
+  "prompt": "Find and fix the broken links of the website, run its checks, commit on your branch.",
+  "loop0": true,
+  "require": ["remote", "brain", "document", "loop0"]
+}
+```
+
+- Each option not said comes from the client's profile (or, for an agent's child, from its parent).
+- `require` asks for each option it names and refuses to lower one: the session starts with all of them really on,
+  or **nothing is made** (no terminal, no worktree, no Brain key) and the error says why. Requiring an option while
+  asking it off (`"remote": false` with `require: ["remote"]`) is refused as a contradiction.
+- `document` needs `brain`; `remote` and `document` are Claude Code's only; `loop0` needs a server named `loop0` in
+  ⌁ MCP, allowed for the client.
+- `require` is checked for sessions on this computer only: on a cloud machine it is refused (« not yet on a cloud
+  machine »).
+
+Refusals, as the client reads them:
+
+```text
+not started, required but not allowed: remote: Remote Control is not on for this client (the owner turns it on in its card)
+not started, required but not possible: brain: the Second Brain is not answering
+not started, required but not possible: loop0: no MCP server named loop0 in ⌁ MCP (the owner adds it)
+remote: asked off and required at once
+```
+
+### Requested, applied, verified: `session_status`'s `launch`
+
+The answer of `start_session` and of `session_status` carries `launch`. This one is real, from the session that
+wrote this page (ids shortened, the rest as given on 2026-12-04):
+
+```json
+{
+  "requested": {"remote": true, "brain": true, "document": true, "loop0": true, "mcps": [], "level": "",
+                "by": "client:b46c…", "require": ["brain", "document", "loop0", "remote"]},
+  "required": ["brain", "document", "loop0", "remote"],
+  "applied": {"tool": "claude", "level": "auto", "brain": true, "document": true, "remote_control": true,
+              "mcps": ["loop0"], "worktree": true, "host": "local", "loop0": true},
+  "differences": [],
+  "connections": {
+    "remote_control": {"state": "unverified", "detail": "started with Claude Code's --remote-control « Agent Manager GD · … »; whether claude.ai/code shows it is not visible from Agent Manager"},
+    "second_brain":   {"state": "verified", "calls": 7, "detail": "the Brain answered calls made with its key"},
+    "document":       {"state": "unverified", "proposals": 0, "detail": "asked to document itself; nothing proposed yet"},
+    "loop0":          {"state": "unverified", "detail": "in its MCP configuration; whether the agent connected is not visible from Agent Manager"}
+  }
+}
+```
+
+Three different things, never to be confused:
+
+- **requested**: what the call said (`null` where it said nothing).
+- **applied**: what the session really has now. `differences` lists where it differs from the request.
+- **verified**: what was seen working. The Second Brain is verified once the Brain answered calls made with the
+  session's key; documenting once the Brain received an item it proposed. **Remote Control and the MCP servers stay
+  `unverified`**: Agent Manager starts Claude Code with them, but it cannot see claude.ai's side nor the agent's MCP
+  handshake. Only the owner (Remote Control, on claude.ai/code or the Claude app) or the agent itself (calling the
+  server) can confirm them.
+
+## Stop, interrupt, lend
+
+- `stop_session` with `mode: "interrupt"` stops the current turn (Escape); the session keeps running.
+- `mode: "stop"` ends its terminal; its conversation, its record and its Second Brain key stay; its header says who
+  stopped it, when and why; Resume brings it back.
+- With sessions still running under it, the stop is refused and they are listed, unless `descendants: "cascade"`
+  (deepest first, each kept).
+- A client stops only the sessions it started and theirs; a lent session it may interrupt, never stop.
+- Lending (Loop 51): you lend a session in the client's card; the client sees it in `list_delegations`, takes it with
+  `attach_session`, writes to it in words, gives it back with `detach_session`. Your **Take back** ends it at once.
+
+## New projects: `provision_plan`, `provision_repo`, `provision_status`
+
+Off until **both**: you name at least one root folder in **Repos › Provisioning by clients**, and you tick
+**provisions repositories** in the client's card (level « Drives »). Always call the plan first.
+
+```json
+{"name": "my-throwaway-check", "visibility": "private", "write": true}
+```
+
+`provision_plan` answers with every check and the steps, and changes nothing (gh is asked to read only):
+
+```json
+{
+  "ready": true,
+  "owner_repo": "<account>/my-throwaway-check",
+  "url": "git@github.com:<account>/my-throwaway-check.git",
+  "local_path": "/home/you/projects/my-throwaway-check",
+  "visibility": "private", "write": true,
+  "checks": [
+    {"check": "permission", "ok": true, "detail": "provisioning is allowed for this client"},
+    {"check": "root", "ok": true, "detail": "in /home/you/projects"},
+    {"check": "name", "ok": true, "detail": "« my-throwaway-check »"},
+    {"check": "visibility", "ok": true, "detail": "private"},
+    {"check": "write", "ok": true, "detail": "its deploy key may push"},
+    {"check": "gh", "ok": true, "detail": "gh 2.x logged in as <account>"},
+    {"check": "account", "ok": true, "detail": "under <account>"},
+    {"check": "folder", "ok": true, "detail": "/home/you/projects/my-throwaway-check (to make)"},
+    {"check": "github", "ok": true, "detail": "<account>/my-throwaway-check is free"},
+    {"check": "connection", "ok": true, "detail": "its own key is made"},
+    {"check": "host_key", "ok": true, "detail": "github.com's host key is known here and matches what GitHub publishes"}
+  ],
+  "steps": {"create": {"state": "to do"}, "folder": {"state": "to do"}, "connect": {"state": "to do"},
+            "host_key": {"state": "to do"}, "deploy_key": {"state": "to do"}, "clone": {"state": "to do"},
+            "check": {"state": "to do"}, "give": {"state": "to do"}},
+  "provision": "", "resumes": false
+}
+```
+
+Eleven checks in the usual case; a twelfth, `record`, appears when another client already provisions that name. A
+failed check carries an `action` (what to do). `ready` is true only when every check passed.
+
+`provision_repo`, with the same arguments, runs the steps not done yet and records each:
+
+| Step | What it does |
+| --- | --- |
+| `create` | the repository on GitHub, under the account gh is logged in to; private unless `visibility: "public"` and your policy allows it |
+| `folder` | an empty folder directly inside the root |
+| `connect` | the connection in Repos, with its own SSH key (as **+ Connect a repository** does) |
+| `host_key` | GitHub's SSH host keys, read from GitHub's API over HTTPS, added to Agent Manager's `known_hosts` before any SSH contact; a known key that differs stops everything |
+| `deploy_key` | only the `.pub` file goes to `gh repo deploy-key add`, with write access only if asked and allowed; then read back from GitHub |
+| `clone` | `git clone` with strict host key checking; an empty repository says `empty` and the branch its first push will make |
+| `check` | `git ls-remote` with the repository's own key |
+| `give` | that repository, and only it, ticked for the client; its level, cap and profile stay |
+
+A step that fails leaves the provisioning `partial`:
+
+```json
+{
+  "provision": "a1b2c3d4", "owner_repo": "<account>/my-throwaway-check", "state": "partial",
+  "steps": {"create": {"state": "done", "detail": "<account>/my-throwaway-check made, private"},
+            "folder": {"state": "done"}, "connect": {"state": "done"}, "host_key": {"state": "done"},
+            "deploy_key": {"state": "failed", "detail": "GitHub does not list the key: …",
+                           "action": "call provision_repo again with the same name once this is fixed"},
+            "clone": {"state": "to do"}, "check": {"state": "to do"}, "give": {"state": "to do"}},
+  "error": "stopped at « deploy_key »: GitHub does not list the key: …"
+}
+```
+
+**Resuming and idempotence.** Calling `provision_repo` again with the same name takes it up from the failed step; a
+repository made just before an interruption is found and taken up, never made twice. Once `done`, calling again
+changes nothing. `provision_status` with `id: "a1b2c3d4"` reads it at any time.
+
+**Never taken over.** A repository that already exists on GitHub (and is not this provisioning's own), a folder that
+is not empty, a folder whose name differs only in capitals, a link, a repository already connected here, another
+client's provisioning: each is refused, and nothing is deleted or written over. A repository's visibility is never
+changed. A name is letters, digits, dots, dashes and underscores, starting with a letter or a digit, never a path.
+
+**Keys and secrets.** Only the public key leaves the computer. The private key (`keys/<id>/id_ed25519`, 0600), gh's
+token and its file never appear in an answer. Every command runs without a shell. Afterwards, git in that repository's
+sessions uses its own key through `GIT_SSH_COMMAND` (`IdentitiesOnly=yes`); check access with `git ls-remote
+origin`, not `ssh -T git@github.com` (which ignores the session's key).
+
+Then: `start_session` with `"repo": "<its repo id>"` (the `give` step's detail, or `provision_status`'s `repo.id`).
+
+**Undoing it** is yours, by hand: delete the repository on GitHub, **Disconnect** it in Repos (its key is deleted
+here), remove its folder. No tool deletes a repository.
+
+## Privilege separation, in one place
+
+| Who | May | Never |
+| --- | --- | --- |
+| You (the app, the engine's token) | everything: policy, clients, levels, roots, approvals, push, merge | — |
+| An agent session | look at every session; start children; write to, stop and wait for its own descendants; ask for cloud machines | approve for another session; write to a session it did not start; give a child more than its own permissions; read a client's key |
+| The orchestrator | the above, plus plans, routing rules and `finish_session` | push, merge or rebase (refused by default) |
+| A « Reads » client | read sessions and screens, masked | anything else |
+| A « Drives » client | start Claude Code or Codex sessions in ticked repositories, at most its cap, within its profile; write to them in words; stop them; use sessions you lend it | shells, cloud machines, ports, other sessions, widening its profile |
+| A « Drives » client with provisioning | also make new private (or allowed public) repositories in your roots | take over anything that exists, delete, change a visibility, see a private key or gh's token |
+
+Every fence is enforced by the engine behind the MCP server. A program that reads the engine's token on this computer
+is not stopped by them: that is why Claude Code sessions are denied Agent Manager's `keys/`, `runtime/` (the engine's
+token) and `mcp-clients/` folders, at every permission level. Those are Claude Code's deny rules, not a wall between
+programs of the same user (see [SECURITY.md](../SECURITY.md), « What it does not protect »).
+
+## When it does not answer
+
+See [TROUBLESHOOTING.md](TROUBLESHOOTING.md): tool lists that look old, an MCP process started before an update,
+restarting the engine without touching tmux, and reconnecting ChatGPT or Claude Code.

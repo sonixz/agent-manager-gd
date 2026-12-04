@@ -272,7 +272,7 @@
         fx: async (id) => { await pulse("lead-hub", id); await pulse("hub-k1", id); flash("k1"); await pulse("hub-k1", id, true); await pulse("lead-hub", id, true); } },
     ];
     const kidAt = (i) => (i <= 3 ? ["off", "not started yet"] : i === 4 ? ["idle", "ready · ↳ Release lead"] : i === 5 ? ["working", "working · ↳ Release lead"] : ["done", "done · ↳ Release lead"]);
-    const mark = (tool) => { tools.forEach((b) => b.classList.toggle("on", b.dataset.tool === tool)); hubCall.textContent = tool || "6 tools"; };
+    const mark = (tool) => { tools.forEach((b) => b.classList.toggle("on", b.dataset.tool === tool)); hubCall.textContent = tool || "17 tools"; };
     const play = async (from, once = false) => {
       const id = ++run;
       draw();

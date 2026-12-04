@@ -37,6 +37,14 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
   masks the token), add a repository's deploy key and create a repository (private unless you choose public). It
   never reads gh's token, never passes one to gh (a `GH_TOKEN` in its environment is removed), and never changes an
   existing repository's visibility. Logging in and out happen in a terminal you see.
+- **Clients from outside** (Loop 50: ChatGPT through OpenAI's tunnel): OpenAI's `tunnel-client`, run by you,
+  calls out to api.openai.com; no port is opened. It starts Agent Manager's MCP server as one client, with that
+  client's own key (a file readable by you only, closed to Claude Code sessions; the engine keeps only its hash).
+  The engine checks the client's level on every call and answers it on the client routes only: « Reads » sees
+  sessions and screens with secrets masked; « Drives » also starts Claude Code or Codex sessions of its own in the
+  repositories you tick, at most its cap and within the launch profile of its card, writes to them in words only,
+  and stops only those. It never gets a shell, a cloud machine, a port, an expert's secrets, a private key or gh's
+  token, and a call never widens what its card allows. **Remove…** cuts it at once.
 - **New projects made by a client** (Loop 53): off until you name a root folder (Repos › Provisioning by clients)
   and tick « provisions repositories » in that client's card. Then it may create a repository under your gh account
   (private unless your policy allows public and it asks), directly inside one of your roots (no path, no link, never
@@ -114,3 +122,10 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
 - **What agents send to their providers.** Your prompts and the files agents read go to their providers under your
   account, as with the CLIs alone.
 - **Cloud sandboxes** run on your Fly.io account; destroying them is always your action.
+- **What a client from outside reads.** It goes through OpenAI and into the ChatGPT conversation. Masking secrets on
+  screens is best effort (known values and the usual shapes of keys). With « No authentication » on ChatGPT's side,
+  whoever uses that connector in your ChatGPT account acts as the client: its level, cap, repositories and Remove
+  are the fences.
+- **What Agent Manager cannot see.** It starts Claude Code with Remote Control and with the MCP servers you chose,
+  but it cannot see claude.ai's side nor the agent's MCP handshake: `session_status` says « unverified » for them
+  rather than guess.

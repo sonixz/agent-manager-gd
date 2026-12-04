@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "agent-manager-gd",
+  "loopId": "loop-054",
+  "summary": "Documentation pass after Loops 51e to 53, and the end-to-end validation phase written down. New docs/ARCHITECTURE.md, docs/MCP.md, docs/TROUBLESHOOTING.md and docs/E2E-VALIDATION.md, checked against the code at main bf5bbf1; website (menu, home page part « From outside », Docs examples, MCP troubleshooting, « What is verified », Loop 54 card), README, SECURITY.md, REPOSITORIES.md, CHANGELOG and the ChatGPT How-to brought up to date; two outdated claims fixed (twelve How-to guides, six MCP tools). No feature, no engine change. Nothing remote was created or changed: the real end-to-end test is the parent's, and its steps are listed as not run.",
+  "delivered": [
+    "docs/MCP.md: the two faces of the MCP server (agents: 17 tools + 7 for the orchestrator; clients: 4 at Reads, 16 at Drives) with every client tool's parameters and fence, real my_profile / start_session require / launch examples, provision_plan (11 checks), provision_repo steps, partial and resume, idempotence, never taken over, keys and secrets, undoing, and a privilege table.",
+    "docs/ARCHITECTURE.md: system context, the two MCP faces, components, and the provision-then-strict-session sequence, four Mermaid diagrams checked with loop0 lint_diagrams; the Second Brain and loop0 shown as optional companions.",
+    "docs/TROUBLESHOOTING.md: reading the state without changing anything, restarting the engine without touching tmux, the long-lived MCP process of the tunnel and ChatGPT's cached tool list, Claude Code /mcp and Restart, require refusals, Remote Control, git with a deploy key.",
+    "docs/E2E-VALIDATION.md: plan version 1, matrix E2E-01 to E2E-17 with the automated test that covers each rule, results kept apart as real, observed, automated, not run; redaction rules for evidence.",
+    "Website: MCP link in the menu of the three pages, a « From outside » part on the home page (path of a call, three rules, an example), MCP examples, three troubleshooting items and « What is verified » in the Docs, Docs table of contents completed, home MCP drawing says 17 tools, Loop 54 card, ChatGPT How-to: old tool list.",
+    "README: thirteen How-to guides (was twelve), companions and the tunnel in its diagram, clients from outside, links to the new docs. SECURITY.md: clients from outside, what a client reads, what Agent Manager cannot see. REPOSITORIES.md: gh and provisioning by a client. CHANGELOG: Loop 54."
+  ],
+  "changedFiles": [
+    "docs/MCP.md",
+    "docs/ARCHITECTURE.md",
+    "docs/TROUBLESHOOTING.md",
+    "docs/E2E-VALIDATION.md",
+    "docs/REPOSITORIES.md",
+    "docs/loops/loop-054-report.json",
+    "README.md",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "public/index.html",
+    "public/docs.html",
+    "public/howto.html",
+    "public/css/style.css",
+    "public/js/home.js",
+    "tools/howto/guides.py",
+    "tools/howto/build_page.py"
+  ],
+  "decisions": [
+    "Loop number: Loop 54: no branch, remote branch or commit named Loop 54 existed (checked 2026-12-04) (assumed; the mandate proposed it and asked to confirm no conflict)",
+    "Language of the public docs: English, as the existing README, Docs and CHANGELOG (assumed; the public language of the project)",
+    "Where the deep reference lives: Versioned Markdown in docs/ (diffable, read by agents), the website summarising it and linking to it on GitHub (proposed; agents and reviewers read and diff Markdown; the site stays a summary)",
+    "Report location: docs/loops/loop-054-report.json: the project does not use LOOP.md and loops/ (proposed; keeps the report beside the docs without adding a loops/ layout the project does not use)"
+  ],
+  "tests": [
+    {
+      "command": "python3 -m unittest discover -s tests/python -t .",
+      "result": "passed",
+      "notes": "Ran 294 tests in 256.9 s, OK (skipped=1), run in this worktree with TMUX unset; no engine code changed in this loop"
+    },
+    {
+      "command": "tools/site.sh --check",
+      "result": "passed",
+      "notes": "every How-to step has its screenshot; every link to a section leads somewhere, images exist with alternatives; nothing personal; weight 10092 KB (< 10240)"
+    },
+    {
+      "command": "Markdown relative links and anchors of README, SECURITY, CHANGELOG, docs/*.md (script in the session)",
+      "result": "passed",
+      "notes": "markdown links ok"
+    },
+    {
+      "command": "loop0 lint_diagrams on docs/ARCHITECTURE.md and README.md",
+      "result": "passed",
+      "notes": "4 + 2 diagrams, no issue"
+    },
+    {
+      "command": "python3 tools/howto/build_page.py (regenerates public/howto.html)",
+      "result": "passed",
+      "notes": "before any edit it reproduced the committed page byte for byte; after the edits only the intended lines changed"
+    },
+    {
+      "command": "Real browser rendering: chrome-headless-shell screenshots of index.html#outside (1400 and 420 wide), #loops, docs.html#mcp-examples, #validation",
+      "result": "passed",
+      "notes": "screenshots looked at: layout, arrows hidden on narrow screens, code blocks readable; kept outside the repository"
+    },
+    {
+      "command": "Tool catalogue against the code: python3 -I, import engine/mcp_agents.py and count TOOLS, ORCH_TOOLS, CLIENT_READ, CLIENT_DRIVE, CLIENT_PROVISION with their parameters",
+      "result": "passed",
+      "notes": "17, 7, 4, 16 (with provisioning); parameters as in docs/MCP.md"
+    },
+    {
+      "command": "agent-manager session_status on this session (1bf37f99), started by ChatGPT with require remote, brain, document, loop0",
+      "result": "passed",
+      "notes": "differences []; applied remote, brain, document, loop0; second_brain verified (8 calls); document verified after one proposal (pending the owner); remote_control and loop0 unverified by design"
+    },
+    {
+      "command": "E2E-07 to E2E-09, E2E-13, E2E-16, E2E-17 of docs/E2E-VALIDATION.md (real provisioning, deploy key, clone, resume, Remote Control, cleaning up)",
+      "result": "not_run",
+      "notes": "out of this loop's scope: the parent drives the real test; nothing remote was created"
+    }
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "Run docs/E2E-VALIDATION.md for real (parent, with the owner's OK): E2E-07 to E2E-17 on a throw-away private repository, then fill its results table.",
+    "Remote Control: the owner confirms on claude.ai/code or the Claude app that « Agent Manager GD · Agent Manager GD — Loop 54 Documentation & Validation » shows and answers.",
+    "Merge the branch into main and publish the site only through push-main, with the owner's OK.",
+    "Approve or reject the Loop 54 proposals waiting in the Second Brain."
+  ],
+  "recommendedNextSteps": [
+    "After the real E2E run, update docs/E2E-VALIDATION.md results and the Docs' « What is verified » with its evidence.",
+    "Consider a test that compares docs/MCP.md's tool table with mcp_agents.py so the catalogue cannot drift."
+  ],
+  "reportedAt": "2026-12-04",
+  "submittedBy": "Claude Code session 1bf37f99 (Agent Manager GD — Loop 54 Documentation & Validation)",
+  "cost": {
+    "durationSeconds": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "usd": null
+  }
+}

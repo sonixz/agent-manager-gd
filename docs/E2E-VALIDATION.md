@@ -1,0 +1,94 @@
+# End-to-end validation: clients from outside, provisioning, strict sessions
+
+Plan version **1** · written 2026-12-04 (Loop 54) · against main `bf5bbf1` (Loops 50 to 53).
+
+This plan checks, on the owner's real computer and a real GitHub account, the path that the engine's tests check
+with stand-ins: a client from outside (ChatGPT, through OpenAI's tunnel) reads its profile, plans and provisions a
+throw-away private repository, starts a session there that must be complete, and that session works for real with
+loop0 and the Second Brain, then commits and pushes a small change. It also checks the refusals, a resumed
+provisioning, and the manual parts (Remote Control, cleaning up).
+
+**Who runs it.** The owner, or a session the owner directs, with the owner's OK for each step that creates
+something. Loop 54 wrote this plan and ran **none** of the steps that create or change something remote. The
+results below keep three kinds of evidence apart, and never mix them:
+
+- **real**: run on the owner's computer, against the real services, with its evidence;
+- **observed**: seen by another actor (ChatGPT, the owner) and recorded in the Second Brain, not run again here;
+- **automated**: covered by the engine's tests with stand-ins (fake gh, bare git repositories, temporary keys), which
+  prove the rules, not the real services;
+- **not run**: nothing proves it yet.
+
+## Before starting
+
+1. main holds Loops 50 to 53 (`git log --oneline -1` shows `bf5bbf1` or newer) and the engine runs that code:
+   `curl -s http://127.0.0.1:8790/health` answers, and the tunnel's MCP process started after the update
+   ([TROUBLESHOOTING.md](TROUBLESHOOTING.md)). In ChatGPT, the connector's tools are refreshed: 16 tools.
+2. In Agent Manager: the client is « Drives »; its card has Remote Control, the Second Brain, documenting and
+   `loop0` ticked, and « provisions repositories »; Repos › Provisioning by clients names one root; public is off.
+3. Second Brain GD runs; loop0 is in ⌁ MCP and its **Test** is green.
+4. A name for the throw-away repository, chosen once and written in the run's record, for example
+   `agent-manager-mcp-validation`. It must not exist on GitHub.
+5. A run record: a copy of the results table below, in the Second Brain or in a file outside the repository.
+
+Nothing in this plan opens a port, changes a tunnel, or touches another repository.
+
+## The matrix
+
+| ID | Check | How | Expected | Automated cover |
+| --- | --- | --- | --- | --- |
+| E2E-01 | Preflight | ChatGPT calls `my_profile` | `launch_options`: remote, brain, document allowed; loop0 allowed, opt-in; `provisioning.allowed` and `permission` true, one root, `public_allowed` false | `test_loop52 …my_profile_says_each_option…`, `test_loop53 test_off_by_default_and_said` |
+| E2E-02 | Plan, positive | `provision_plan` with the throw-away name, private | `ready: true`, 11 checks ok, every step « to do », nothing made (GitHub and the root unchanged) | `test_the_plan_changes_nothing` |
+| E2E-03 | Refused: permission | untick « provisions repositories », `provision_plan` again; tick it back | `permission` false with its action; `provision_repo` refuses; nothing made | `test_the_owners_policy_and_the_permission` |
+| E2E-04 | Refused: require | with Remote Control unticked in the card, `start_session` with `require: ["remote"]`; tick it back | « not started, required but not allowed: remote … »; no session, no worktree, no Brain key | `test_required_but_not_allowed_starts_nothing` |
+| E2E-05 | Refused: path and name | `provision_plan` with `root` not in the policy, then with a name holding `/` | `root` or `name` fails with its action; nothing made | `test_collisions_are_never_taken_over`, `test_the_owners_policy_and_the_permission` |
+| E2E-06 | Refused: public | `provision_plan` with `visibility: "public"` | `visibility` fails: the owner's policy | `test_public_and_write_only_as_the_owner_allows` |
+| E2E-07 | Create the throw-away repository | owner's OK, then `provision_repo` | `state: done`; the repository exists on GitHub, **private**; folder in the root | `test_provisioned_end_to_end_then_a_session_starts_there` |
+| E2E-08 | Public key only, SSH | on GitHub › Settings › Deploy keys: one key « Agent Manager GD · <name> », write as asked; from the folder, `git ls-remote origin` with the repository's key | the key is the `.pub` Repos shows (same fingerprint); `ls-remote` answers (empty) | the same test; `test_a_host_key_that_differs_stops_everything` |
+| E2E-09 | Clone | `provision_status` | `clone` step: `empty: true`, the unborn branch named | `test_provisioned_end_to_end…`, `test_a_clone_with_commits_says_its_branch` |
+| E2E-10 | Strict session | `start_session` in the new repo with `"loop0": true, "require": ["remote", "brain", "document", "loop0"]` | started; `launch.differences` empty; `applied` has all four | `test_the_standard_required_starts_with_all_four_on_and_says_it` |
+| E2E-11 | Real MCP calls | the session calls loop0 (`loop0_guide`) and the Brain (`search`, then `propose_item`) | `session_status`: `second_brain` and `document` become **verified**; the Brain shows the proposal and its receipt | not automatable: real servers |
+| E2E-12 | Small deliverable | the session writes a README line, commits, pushes its branch | the commit is on GitHub under the branch; nothing on any other repository | not automatable |
+| E2E-13 | Partial, then resumed | a second throw-away name; stop it midway (for example log gh out just before `deploy_key`), then fix and call again | first `partial` at the step, with its action; then `done`, the repository made once | `test_stopped_midway_it_is_taken_up_again` |
+| E2E-14 | Idempotence | `provision_repo` again on the done name | nothing changes; same `provision` id | `test_called_again_it_does_nothing_twice` |
+| E2E-15 | Stop and interrupt | `stop_session` `mode: interrupt`, then `mode: stop` with a reason | interrupt keeps it running; stop keeps its conversation and Brain key, header says who and why | `test_loop51` stop tests |
+| E2E-16 | Remote Control | the owner opens claude.ai/code or the Claude app | a session named « <group> · <name> » is there and answers | not automatable: claude.ai's side (`session_status` stays `unverified` by design) |
+| E2E-17 | Cleaning up | owner's OK, by hand: delete the repository on GitHub, **Disconnect** it in Repos, remove its folder | none of them left; the client's other repositories untouched | none: no tool deletes a repository |
+
+E2E-13 creates a second repository: run it only if the owner wants the resume tested for real; the automated test
+covers the rule.
+
+## Results
+
+Fill one line per check, with its kind of evidence. A check is « passed » only with real evidence.
+
+| ID | Status | Kind | Evidence (redacted) | Date |
+| --- | --- | --- | --- | --- |
+| E2E-01 | observed | ChatGPT, recorded in the Second Brain | 16 tools; remote, brain, document allowed; loop0 allowed, opt-in; `provisioning.allowed` and `permission` true, a root named, `public_allowed` false, `write_keys` true | 2026-12-04 |
+| E2E-02 | observed | ChatGPT, recorded in the Second Brain | private throw-away name: `ready: true`, 11 of 11 checks; nothing created | 2026-12-04 |
+| E2E-03 to E2E-06 | automated only | engine tests, stand-ins | full suite run in Loop 54 (see its report) | 2026-12-04 |
+| E2E-07 to E2E-09 | not run | — | waits for the owner's run | — |
+| E2E-10 | real, on an existing repository | this repository, not a provisioned one | the Loop 54 session itself was started by ChatGPT with the four options required: `differences` empty, `applied` remote, brain, document, loop0 all on (session_status, 2026-12-04) | 2026-12-04 |
+| E2E-11 | real, partly | the same session | `second_brain: verified` (the Brain answered its calls); loop0 answered `loop0_guide`, `doc_template`, `lint_diagrams`, `validate_report` from the session; after its first proposal, `document: verified` (1 proposal received, waiting for the owner's approval in the Brain). loop0 and Remote Control stay `unverified` in `session_status` by design |  2026-12-04 |
+| E2E-12 | real, on an existing repository | this repository | Loop 54's commit pushed to its branch `am/agent-manager-gd-loop-54-documentation-v` (not main) | 2026-12-04 |
+| E2E-13 to E2E-15 | automated only | engine tests | — | — |
+| E2E-16 | not run | — | the owner confirms on claude.ai | — |
+| E2E-17 | not run | — | nothing to clean: nothing was created | — |
+
+E2E-10 to E2E-12 count for the strict launch and real MCP use, **not** for a provisioned repository: they must be run
+again there.
+
+## Evidence: what to keep, what to hide
+
+Keep: the tool's answer (JSON) or a screenshot of it; `session_status`'s `launch`; `git log --oneline -1`; the GitHub
+page of the repository and of its deploy key (title, fingerprint, read or write).
+
+Hide before keeping anything: API keys and tokens (`sk-…`, `ghp_…`, `gho_…`, `github_pat_…`, `CONTROL_PLANE_API_KEY`),
+tunnel ids, client ids and Brain key ids (keep the first four characters), private keys (never copy a file under
+`keys/`), e-mail addresses, home folder paths (`/home/<you>` → `~`). Agent Manager masks known secret shapes on
+screens (••••); that is best effort, so look again. Screenshots of the app are taken on the private virtual display
+(Xvfb), never by opening a window on the owner's desktop.
+
+## Re-running the plan
+
+Bump the plan version when a check changes. Keep each run's results as a new table with its date and the commit it
+ran against; never overwrite an earlier run.
