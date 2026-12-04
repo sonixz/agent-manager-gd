@@ -37,6 +37,12 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
   masks the token), add a repository's deploy key and create a repository (private unless you choose public). It
   never reads gh's token, never passes one to gh (a `GH_TOKEN` in its environment is removed), and never changes an
   existing repository's visibility. Logging in and out happen in a terminal you see.
+- **New projects made by a client** (Loop 53): off until you name a root folder (Repos › Provisioning by clients)
+  and tick « provisions repositories » in that client's card. Then it may create a repository under your gh account
+  (private unless your policy allows public and it asks), directly inside one of your roots (no path, no link, never
+  a folder that is not empty), with its own key: only the public key goes to GitHub. GitHub's SSH host keys are read
+  from GitHub's API over HTTPS before the first contact, and a different one stops everything. Nothing that exists
+  is taken over, written over or deleted; the client gets that repository and nothing more.
 - **Agents and cloud machines**: through Agent Manager's MCP server an agent can only *ask* for a machine, its
   destruction or its exposure: the request waits in « They wait for you » and the engine does it only on your
   approval. It acts at once only on its own machines (pause, start within the budget, close to the internet), at most
