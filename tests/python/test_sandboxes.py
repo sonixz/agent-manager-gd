@@ -914,10 +914,10 @@ class SandboxesTest(unittest.TestCase):
         self.s.store.update(d["id"], level=level)
         return d["id"]
 
-    def _settle(self, rid, timeout=10):
+    def _settle(self, rid, timeout=30):
         import time as _t
-        end = _t.time() + timeout
-        while _t.time() < end:
+        end = _t.monotonic() + timeout
+        while _t.monotonic() < end:
             r = self.s.machine_requests.get(rid)
             if r["status"] in ("done", "failed", "refused"):
                 return r

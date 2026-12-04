@@ -136,8 +136,8 @@ class HostsAndListTest(unittest.TestCase):
 
     def settle(self, sec=20.0):
         """Waits for what is read aside to be read."""
-        end = time.time() + sec
-        while time.time() < end:
+        end = time.monotonic() + sec
+        while time.monotonic() < end:
             if not any(r["busy"] for r in self.repos.all()):
                 return
             time.sleep(0.05)
@@ -339,8 +339,8 @@ class HostsAndListTest(unittest.TestCase):
         self.repos._facts.clear()
         with mock.patch.object(self.repos, "get", get):
             self.assertEqual(self.repos.refresh(), {"started": 2})
-            end = time.time() + 20
-            while time.time() < end and any(f["busy"] for f in self.repos._facts.values()):
+            end = time.monotonic() + 20
+            while time.monotonic() < end and any(f["busy"] for f in self.repos._facts.values()):
                 time.sleep(0.05)
         by = {r["id"]: r for r in self.repos.all()}
         self.assertTrue(by[a["id"]]["folder"]["read"])
