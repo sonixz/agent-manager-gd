@@ -5,6 +5,16 @@ Newest first.
 
 ## Unreleased: alpha
 
+### New projects, provisioned by a client you allow (Loop 53)
+- A client whose card says « provisions repositories » (off by default) makes a new project through MCP:
+  `provision_plan` checks everything and changes nothing; `provision_repo` creates the GitHub repository (private
+  unless your policy allows public and it asks), makes its folder in one of your root folders, connects it with its
+  own key, adds only the public key as its deploy key, checks GitHub's host key against what GitHub publishes, clones
+  it (an empty repository has no branch yet, and that is said), checks it, and ticks it for that client.
+- Repos › Provisioning by clients: the root folders (none: off), public allowed or not, deploy keys that write or not.
+- Each step is recorded: a provisioning that stopped says where and why, and is taken up again by calling it again.
+  Nothing existing is taken over, written over or deleted. The private key and gh's token never appear.
+
 ### What a session starts with, required and verified (Loop 52)
 - `start_session` (agents and clients) names its launch options as New session does: `remote` (Remote Control),
   `brain` (the Second Brain's MCP server), `document` (files its journal in the Brain) and the new `loop0` (⌁ MCP's

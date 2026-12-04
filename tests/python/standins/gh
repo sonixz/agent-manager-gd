@@ -42,9 +42,21 @@ elif args[:3] == ["repo", "deploy-key", "add"]:
 elif args[:1] == ["api"] and args[1].startswith("repos/") and args[1].endswith("/keys"):
     repo = args[1][len("repos/"):-len("/keys")]
     print(json.dumps(st.get("repos", {}).get(repo, [])))
+elif args[:2] == ["repo", "view"]:   # Loop 53
+    full = args[2]
+    if full not in st.get("repos", {}):
+        print(f"GraphQL: Could not resolve to a Repository with the name '{full}'. (repository)", file=sys.stderr)
+        sys.exit(1)
+    print(json.dumps({"visibility": st.get("visibility", {}).get(full, "private").upper(),
+                      "isEmpty": full not in st.get("pushed", [])}))
+elif args[:2] == ["api", "meta"]:   # Loop 53: GitHub's published SSH host keys
+    print(json.dumps({"ssh_keys": st.get("ssh_keys", [])}))
 elif args[:2] == ["repo", "create"]:
     name = args[2]
     full = f"{st.get('account', 'dev')}/{name}"
+    if st.get("create_fails"):
+        print("HTTP 502: Bad Gateway", file=sys.stderr)
+        sys.exit(1)
     st.setdefault("repos", {})[full] = []
     st.setdefault("visibility", {})[full] = "public" if "--public" in args else "private"
     save()

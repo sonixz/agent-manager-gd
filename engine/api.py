@@ -141,6 +141,10 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(201, sessions.github_create(str(b.get("name", "")), str(b.get("visibility", "private")),
                                                                    str(b.get("description", "")), str(b.get("local_path", "")),
                                                                    bool(b.get("write", True))))
+                if parts == ["provisioning"] and method == "GET":   # Loop 53: the owner's policy and what was provisioned
+                    return self._reply(200, {"policy": sessions.provisioner.policy(), "provisions": sessions.provisioner.all()})
+                if parts == ["provisioning"] and method == "POST":
+                    return self._reply(200, {"policy": sessions.provisioner.set_policy(self._body().get("policy") or {})})
                 if len(parts) == 3 and parts[0] == "repos" and parts[2] == "deploy-key" and method == "GET":
                     return self._reply(200, sessions.github_key_state(parts[1]))
                 if parts == ["repos", "copy", "inspect"] and method == "POST":  # before /repos/<id>/<action>
@@ -638,7 +642,8 @@ def make_handler(sessions: Sessions, token: str):
                 if parts == ["whoami"] and method == "GET":
                     return self._reply(200, {**{k: client[k] for k in ("id", "name", "level", "cap", "repos")},
                                              "profile": client["profile"], "profile_legacy": client["profile_legacy"],
-                                             **({"launch_options": sessions.client_launch_options(client)} if drive else {})})
+                                             **({"launch_options": sessions.client_launch_options(client),
+                                                 "provisioning": sessions.provisioner.capability(client)} if drive else {})})
                 if parts == ["sessions"] and method == "GET":
                     return self._reply(200, {"sessions": [sessions.client_view(s) for s in sessions.list()]})
                 if parts == ["experts"] and method == "GET":
@@ -650,6 +655,15 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(200, {"repos": [{"id": r["id"], "name": r.get("name", "")} for r in mine]})
                 if parts == ["sessions"] and method == "POST":
                     return self._reply(201, sessions.client_start(client, self._body()))
+                if parts == ["provision", "plan"] and method == "POST" and drive:   # Loop 53: changes nothing
+                    return self._reply(200, sessions.provisioner.plan(client, self._body()))
+                if parts == ["provision"] and method == "POST" and drive:
+                    return self._reply(200, sessions.provisioner.provision(client, self._body()))
+                if len(parts) == 2 and parts[0] == "provision" and method == "GET" and drive:
+                    try:
+                        return self._reply(200, sessions.provisioner._view(sessions.provisioner.get(parts[1], client)))
+                    except KeyError:
+                        return self._reply(404, {"error": "no such provisioning of yours"})
                 if parts == ["delegations"] and method == "GET" and drive:   # Loop 51c
                     return self._reply(200, {"sessions": sessions.client_loans(client)})
                 if len(parts) >= 2 and parts[0] == "sessions":

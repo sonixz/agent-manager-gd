@@ -114,7 +114,7 @@ CLIENT_READ = [
      "inputSchema": {"type": "object", "properties": {}}},
 ]
 CLIENT_DRIVE = [
-    {"name": "my_profile", "description": "What your sessions start with (the owner sets it): level and cap, Second Brain, document, Remote Control, the MCP servers and experts you may give them, your repositories. start_session may narrow it, never widen it. `launch_options` says, for remote, brain, document and loop0, the default and whether you may turn it on.",
+    {"name": "my_profile", "description": "What your sessions start with (the owner sets it): level and cap, Second Brain, document, Remote Control, the MCP servers and experts you may give them, your repositories. start_session may narrow it, never widen it. `launch_options` says, for remote, brain, document and loop0, the default and whether you may turn it on; `provisioning` whether you may make new repositories (provision_plan, provision_repo), where, public or not, keys that write or not.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "list_repos", "description": "The repositories the owner ticked for you: the only places where you may start a session.",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -147,6 +147,20 @@ CLIENT_DRIVE = [
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
     {"name": "wait_for_session", "description": "Waits (at most timeout_s, 240 by default) until a session stops working, then returns its state and screen (secrets masked). Call again if it timed out.",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "timeout_s": {"type": "integer", "minimum": 5, "maximum": 600}}, "required": ["id"]}},
+]
+# Loop 53: a new project, when the owner allows it (my_profile's provisioning): plan first, nothing is changed by it
+PROV_ARGS = {"name": {"type": "string", "description": "the repository's name and its folder's: letters, digits, dots, dashes, underscores"},
+             "visibility": {"type": "string", "enum": ["private", "public"], "description": "private by default; public only if the owner's policy allows it"},
+             "description": {"type": "string"},
+             "write": {"type": "boolean", "description": "its deploy key may push (the owner's policy by default; never beyond it)"},
+             "root": {"type": "string", "description": "one of the owner's roots (my_profile provisioning.roots); the first by default"}}
+CLIENT_PROVISION = [
+    {"name": "provision_plan", "description": "Checks a new project without changing anything: permission, root folder, name, visibility, gh, GitHub account, collisions (a repository, folder or connection that exists is never taken over), GitHub's SSH host key; and the steps. `ready` says whether provision_repo would go.",
+     "inputSchema": {"type": "object", "properties": PROV_ARGS, "required": ["name"]}},
+    {"name": "provision_repo", "description": "Provisions a new project, if the owner allows you (my_profile): a GitHub repository (private by default) under the owner's account, its folder in the owner's root, a connection with its own SSH key, only the public key added as its deploy key, GitHub's host key checked, the clone checked (an empty repository has no branch yet), then the repository ticked for you. Each step is recorded: if it stops, `steps` says where and what to do, and calling again with the same name takes it up from there. Nothing existing is overwritten or deleted. Then start_session with repo: its repo id.",
+     "inputSchema": {"type": "object", "properties": PROV_ARGS, "required": ["name"]}},
+    {"name": "provision_status", "description": "One provisioning of yours: its state (done, partial, running) and each step.",
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string", "description": "provision_repo's `provision`"}}, "required": ["id"]}},
 ]
 CLIENT_INSTRUCTIONS = ("Agent Manager GD runs the owner's coding agents (Claude Code, Codex) on their computer. You may look at the "
                        "sessions; at level drive you may also start sessions of your own in the repositories ticked for you and "
@@ -361,11 +375,16 @@ def client_tool(eng, name, a):
         return eng.call("GET", "/client/repos")
     if name == "my_profile":
         r = eng.call("GET", "/client/whoami")
-        return r if "error" in r else {k: r.get(k) for k in ("name", "level", "cap", "repos", "profile", "launch_options") if k in r}
+        return r if "error" in r else {k: r.get(k) for k in ("name", "level", "cap", "repos", "profile", "launch_options", "provisioning") if k in r}
     if name == "start_session":
         body = {k: a[k] for k in ("name", "tool", "repo", "prompt", "worktree", "level", "model", "group", "document",
                                   "brain", "remote", "mcps", "expert", "loop0", "require") if k in a}
         return eng.call("POST", "/client/sessions", body)
+    if name in ("provision_plan", "provision_repo"):   # Loop 53
+        body = {k: a[k] for k in ("name", "visibility", "description", "write", "root") if k in a}
+        return eng.call("POST", "/client/provision" + ("/plan" if name == "provision_plan" else ""), body)
+    if name == "provision_status":
+        return eng.call("GET", f"/client/provision/{str(a.get('id', ''))}")
     if name == "list_delegations":
         return eng.call("GET", "/client/delegations")
     if name in ("attach_session", "detach_session"):
@@ -431,7 +450,7 @@ def handle_client(eng, msg, mid, method):
         return {"jsonrpc": "2.0", "id": mid, "result": {}}
     if method == "tools/list":
         level = client_level(eng)
-        return {"jsonrpc": "2.0", "id": mid, "result": {"tools": (CLIENT_READ + CLIENT_DRIVE) if level == "drive" else CLIENT_READ if level else []}}
+        return {"jsonrpc": "2.0", "id": mid, "result": {"tools": (CLIENT_READ + CLIENT_DRIVE + CLIENT_PROVISION) if level == "drive" else CLIENT_READ if level else []}}
     if method == "tools/call":
         p = msg.get("params", {})
         try:

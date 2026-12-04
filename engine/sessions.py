@@ -183,6 +183,8 @@ class Sessions:
         self.machine_requests = Requests(store.path)   # Loop 46: what agents ask for cloud machines
         from .gh import GitHub
         self.github = GitHub()   # Loop 42: the owner's own gh, under Repos; its token is never read
+        from .provision import Provisioner
+        self.provisioner = Provisioner(self)   # Loop 53: new repositories for clients, in the owner's roots
         self.keys_store = Keys(self.home)
         from .vault import Vault
         self.vault = Vault(self.home, self.keys_store)   # named secrets, given session by session (Loop 39)

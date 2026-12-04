@@ -125,6 +125,32 @@ class GitHub:
         return {"found": bool(mine), "write": (not mine.get("read_only", True)) if mine else None,
                 "title": mine.get("title", "") if mine else "", "error": ""}
 
+    # ---------------------------------------------------------------- Loop 53: what provisioning reads first
+    def repo_info(self, owner_repo: str) -> dict:
+        """Does this repository exist on GitHub (exists True/False, or None when gh could not say), its visibility
+        and whether it is empty. Read only."""
+        rc, out = self._run("repo", "view", owner_repo, "--json", "visibility,isEmpty", timeout=60)
+        if rc == 0:
+            try:
+                d = json.loads(out)
+                return {"exists": True, "visibility": str(d.get("visibility", "")).lower(), "empty": bool(d.get("isEmpty")), "error": ""}
+            except ValueError:
+                return {"exists": None, "error": "GitHub's answer could not be read"}
+        if "could not resolve to a repository" in out.lower() or "not found" in out.lower():
+            return {"exists": False, "error": ""}
+        return {"exists": None, "error": out[-200:]}
+
+    def ssh_host_keys(self) -> list[str]:
+        """GitHub's SSH host keys as its API publishes them (over HTTPS, checked by gh): « type base64 » each."""
+        rc, out = self._run("api", "meta", timeout=60)
+        if rc != 0:
+            raise ValueError("gh could not read GitHub's host keys: " + out[-200:])
+        try:
+            keys = json.loads(out).get("ssh_keys") or []
+        except ValueError:
+            raise ValueError("GitHub's host keys could not be read") from None
+        return [" ".join(str(k).split()[:2]) for k in keys if len(str(k).split()) >= 2]
+
     # ---------------------------------------------------------------- a new repository
     def create_repo(self, name: str, visibility: str = "private", description: str = "") -> dict:
         """A new repository under the account logged in: private unless the owner chose public. Its SSH address."""

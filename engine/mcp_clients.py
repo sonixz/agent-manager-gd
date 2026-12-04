@@ -67,8 +67,9 @@ CREATE TABLE IF NOT EXISTS mcp_delegations (
 
 # Loop 51b: the launch profile of a client's sessions. A new client gets DEFAULT_PROFILE; one made before Loop 51 has
 # none stored and keeps LEGACY_PROFILE (its Loop 50 behaviour) until the owner accepts the new defaults.
-DEFAULT_PROFILE = {"level": "", "brain": True, "document": True, "remote": True, "mcps": [], "experts": []}
-LEGACY_PROFILE = {"level": "", "brain": True, "document": False, "remote": False, "mcps": [], "experts": []}
+# Loop 53: provision (new repositories, Repos › Provisioning by clients) is a permission of its own, off for every client.
+DEFAULT_PROFILE = {"level": "", "brain": True, "document": True, "remote": True, "mcps": [], "experts": [], "provision": False}
+LEGACY_PROFILE = {"level": "", "brain": True, "document": False, "remote": False, "mcps": [], "experts": [], "provision": False}
 
 
 def _sha(token: str) -> str:
@@ -125,7 +126,7 @@ class McpClients:
             raise ValueError("profile level: ask, edits or auto (or empty: its cap)")
         if lvl and CAPS.index(lvl) > CAPS.index(cap):
             raise ValueError(f"profile level « {lvl} » is above its cap « {cap} »")
-        for k in ("brain", "document", "remote"):
+        for k in ("brain", "document", "remote", "provision"):
             if not isinstance(out[k], bool):
                 raise ValueError(f"profile {k}: true or false")
         for k in ("mcps", "experts"):
@@ -180,7 +181,8 @@ class McpClients:
         pj = None
         if profile is not None:
             if profile.get("accept_defaults"):
-                pj = self._profile_check({**DEFAULT_PROFILE, "mcps": cur["profile"]["mcps"], "experts": cur["profile"]["experts"]}, cap)
+                pj = self._profile_check({**DEFAULT_PROFILE, "mcps": cur["profile"]["mcps"], "experts": cur["profile"]["experts"],
+                                          "provision": cur["profile"]["provision"]}, cap)
             else:
                 pj = self._profile_check({**cur["profile"], **profile}, cap)
         elif not cur["profile_legacy"]:   # a lower cap lowers the profile's level with it

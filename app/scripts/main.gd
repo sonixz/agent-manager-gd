@@ -6252,6 +6252,7 @@ func _repos_view() -> Control:
 var repos_gh := {}
 var repos_gh_box: VBoxContainer
 var repos_gh_form := false
+var repos_prov := {}   # Loop 53: the owner's policy for clients that provision repositories, and what they made
 
 
 func _load_github(fresh := false) -> void:
@@ -6260,6 +6261,9 @@ func _load_github(fresh := false) -> void:
 		return
 	var could := bool(repos_gh.get("can_add_keys", false))
 	repos_gh = r
+	var prov := await engine.call_api("GET", "/provisioning", null, true, 20.0)
+	if not prov.has("error"):
+		repos_prov = prov
 	_render_github()
 	if could != bool(r.get("can_add_keys", false)):
 		_render_repos()   # the lines' « Add it with gh » follows what gh can do
@@ -6364,6 +6368,70 @@ func _render_github() -> void:
 			else:
 				create.call(), "Creates it on GitHub under your account, connects it here with its own key, and adds that key as its deploy key (write access: agents push their branches)")
 		f.add_child(go)
+	if ok:
+		v.add_child(_provisioning_band())
+
+
+## Loop 53: where clients that may provision (their card says so) make new repositories, and what they may make.
+## No root: provisioning is off for every client. Public and write keys are the owner's choices, said and confirmed.
+func _provisioning_band() -> Control:
+	var pol: Dictionary = repos_prov.get("policy", {})
+	var roots: Array = pol.get("roots", [])
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	box.add_child(head)
+	var t := Label.new()
+	t.text = "⤓ Provisioning by clients"
+	t.add_theme_font_override("font", AmTheme.ui_font(650))
+	head.add_child(t)
+	var made: Array = repos_prov.get("provisions", [])
+	var state := _muted("off: no root folder" if roots.is_empty() else "in %s · %s · deploy keys %s · %d made" % [
+		", ".join(roots), "public allowed" if bool(pol.get("public", false)) else "private only",
+		"write" if bool(pol.get("write", true)) else "read only", made.size()])
+	state.add_theme_color_override("font_color", AmTheme.col("FAINT") if roots.is_empty() else AmTheme.col("MINT"))
+	head.add_child(state)
+	var f := HBoxContainer.new()
+	f.add_theme_constant_override("separation", 8)
+	box.add_child(f)
+	var where := LineEdit.new()
+	where.placeholder_text = "root folders, separated by ;  (e.g. C:\\Git2026)"
+	where.text = "; ".join(roots)
+	where.size_flags_horizontal = SIZE_EXPAND_FILL
+	where.tooltip_text = "Only these folders: a client's new repository is made directly inside one, never elsewhere. Empty: provisioning is off."
+	f.add_child(where)
+	var pub := CheckBox.new()
+	pub.text = "public allowed"
+	pub.button_pressed = bool(pol.get("public", false))
+	pub.tooltip_text = "Off: every new repository is private. On: a client may ask for a public one, by name"
+	f.add_child(pub)
+	var wr := CheckBox.new()
+	wr.text = "deploy keys write"
+	wr.button_pressed = bool(pol.get("write", true))
+	wr.tooltip_text = "Its sessions may push their branches with the repository's own key"
+	f.add_child(wr)
+	f.add_child(_small("Save", func() -> void:
+		var list: Array = []
+		for x in where.text.split(";", false):
+			if x.strip_edges() != "":
+				list.append(x.strip_edges())
+		var save := func() -> void:
+			var r := await engine.call_api("POST", "/provisioning", {"policy": {"roots": list, "public": pub.button_pressed, "write": wr.button_pressed}})
+			if r.has("error"):
+				_toast(str(r["error"]))
+				return
+			_toast("Provisioning: " + ("off" if list.is_empty() else "in " + ", ".join(r["policy"]["roots"])))
+			await _load_github()
+		if pub.button_pressed and not bool(pol.get("public", false)):
+			_confirm("Let clients that provision make PUBLIC repositories when they ask for one? Anyone will see what is pushed there.", save)
+		else:
+			save.call(), "Saves where and what clients may provision; each client still needs « provisions repositories » in its card"))
+	for p in made.slice(0, 4):
+		var line := _muted("%s · %s · %s · %s" % [str(p.get("owner_repo", "")), str(p.get("visibility", "")), str(p.get("state", "")), str(p.get("local_path", ""))])
+		line.add_theme_font_size_override("font_size", 12)
+		box.add_child(line)
+	return box
 
 
 ## The page was opened: the engine is asked to read again what is old (the folders; the keys checked more than ten
@@ -8119,6 +8187,19 @@ func _client_profile(c: Dictionary) -> Control:
 		cb.toggled.connect(func(on: bool) -> void:
 			_set_client_profile(cid, {key: on}, "%s: %s %s" % [who, label, "on" if on else "off"]))
 		row.add_child(cb)
+	var prov := CheckBox.new()   # Loop 53: a permission of its own, off by default, confirmed when turned on
+	prov.text = "provisions repositories"
+	prov.tooltip_text = "It may make new GitHub repositories in your root folders (Repos › Provisioning by clients), each connected with its own key"
+	prov.add_theme_font_size_override("font_size", 12)
+	prov.button_pressed = bool(p.get("provision", false))
+	prov.toggled.connect(func(on: bool) -> void:
+		if not on:
+			_set_client_profile(cid, {"provision": false}, "%s no longer provisions repositories" % who)
+			return
+		prov.set_pressed_no_signal(false)
+		_confirm("Let %s make new GitHub repositories under your account, in your root folders (Repos › Provisioning by clients)? Each gets its own key, added as its deploy key; nothing existing is touched." % who,
+			func() -> void: _set_client_profile(cid, {"provision": true}, "%s may provision repositories" % who)))
+	row.add_child(prov)
 	box.add_child(row)
 	for kind in [["mcps", "MCP servers it may give them:", clients_last.get("mcps", []), "none in ⌁ MCP yet"],
 			["experts", "Experts it may launch:", clients_last.get("experts", []), "no expert yet"]]:

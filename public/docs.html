@@ -505,6 +505,36 @@
           session ChatGPT starts) is asked as <code>"loop0": true, "require": ["remote", "brain", "document",
           "loop0"]</code>; for it to pass, ChatGPT's card has Remote Control, the Second Brain and <code>loop0</code>
           ticked, and the Brain is running.</p>
+        <h3 id="client-provision">New projects: provision_plan, provision_repo, provision_status (Loop 53)</h3>
+        <p>A « drives » client whose card says <b>provisions repositories</b> may make a new project, the way
+          <b>+ New repository on GitHub</b> does on the Repos page, step by step. It is off for every client until you
+          tick it, and does nothing until you name a root folder (Repos › Provisioning by clients). <code>my_profile</code>
+          says it under <code>provisioning</code>: allowed or not, the roots, public allowed, keys that write.</p>
+        <ul>
+          <li><code>provision_plan</code> (<code>name</code>, <code>visibility</code>, <code>write</code>, <code>root</code>,
+            <code>description</code>) changes nothing: each check (permission, root, name, visibility, write, gh logged
+            in, the GitHub account, the record, the folder, the repository on GitHub, the connection, GitHub's host key)
+            with what to do when it fails, the steps, and <code>ready</code>.</li>
+          <li><code>provision_repo</code> runs the steps not done yet, each recorded: <i>create</i> (on GitHub, under the
+            account gh is logged in to, private unless <code>visibility: public</code> and your policy allows it),
+            <i>folder</i> (made directly inside the root, empty), <i>connect</i> (its own key, as Repos does),
+            <i>host_key</i> (GitHub's SSH host keys, read from GitHub's API by gh over HTTPS, added to Agent Manager's
+            <code>known_hosts</code> before the first SSH contact; a known key that differs stops it all),
+            <i>deploy_key</i> (only the <code>.pub</code> file goes to <code>gh repo deploy-key add</code>, with write access
+            only if asked and allowed, then read back from GitHub), <i>clone</i> (with strict host key checking; an empty
+            repository has no branch yet: the answer says <code>empty</code> and the branch its first push will make),
+            <i>check</i> (<code>git ls-remote</code> with its key), <i>give</i> (that repository, and only it, ticked for
+            the client: its level, cap and profile stay). If a step fails, the answer says <code>partial</code>, which
+            step, why and what to do; calling again with the same name takes it up from there, and a repository made
+            just before an interruption is taken up, never made twice. Done, calling again changes nothing.</li>
+          <li><code>provision_status</code>: one provisioning of the client's own.</li>
+        </ul>
+        <p>Nothing existing is taken over: a repository already on GitHub, a folder that is not empty (or one whose name
+          differs only in capitals), a link, a repository already connected here, another client's provisioning: each
+          is refused, and nothing is deleted or written over. A name is letters, digits, dots, dashes and underscores,
+          starting with a letter or a digit, never a path. Every command runs without a shell. The private key, gh's
+          token and its file never appear in an answer. Then <code>start_session</code> with <code>repo</code>, and the
+          launch options of Loop 52 (<code>require</code>).</p>
         <h3 id="client-lend">Lending it a session you already have</h3>
         <p><b>Lend a session…</b> in its card lists your Claude Code and Codex sessions in the repositories ticked for it,
           at most its cap. The client sees them (<code>list_delegations</code>), takes one (<code>attach_session</code>)
@@ -683,6 +713,12 @@
           GitHub</b> creates one under your account, private unless you choose Public (asked again), connects it here
           with its own key and adds that key. The visibility of an existing repository is never changed. Agents never
           get gh's token: each session gets its repository's own key.</p>
+        <p><b>⤓ Provisioning by clients</b> (Loop 53), under that band: the root folders where a client may make a new
+          project (separated by <code>;</code>, a Windows path such as <code>C:\Git2026</code> is accepted; none, and
+          provisioning is off), whether a public repository may be made (off by default, asked again when you turn it
+          on), whether deploy keys may push, and the last projects made. A root must exist, must not go through a link,
+          and must not be inside Agent Manager's own data folder. A client also needs <b>provisions repositories</b>
+          ticked in its card (off by default, asked again): see <a href="#client-provision">New projects</a>.</p>
         <p><b>⎇ Repos</b> opens on four tiles (the keys that work, the repositories that need a hand, the sessions
           running, the hosts), then lists the connected repositories, one per line, each column a small drawing:
           <b>Host</b>, a chip (a disc for GitHub, a diamond for Azure DevOps, a ring for another host); <b>Key</b>, a
