@@ -4,6 +4,16 @@ Last reviewed: 2026-12-04, against `engine/mcp_agents.py`, `engine/sessions.py`,
 `engine/api.py` at main `bf5bbf1` (Loops 50 to 53). The website's Docs say the same in shorter form:
 [Agent Manager's MCP server](../public/docs.html#mcp) and [Clients from outside](../public/docs.html#mcp-clients).
 
+Step by step, with screenshots of the app: the How-to guides
+[Let ChatGPT see and drive your agents](../public/howto.html#chatgpt),
+[a session with everything on](../public/howto.html#chatgpt-strict) and
+[a new project](../public/howto.html#chatgpt-provision).
+
+**Counting the tools.** A client from outside at « Drives » (ChatGPT) sees **16** tools; at « Reads », 4. An agent
+session sees **17** (a different list: cloud machines, `restart_session`, no provisioning), and the orchestrator 7
+more. The lists are `CLIENT_READ`, `CLIENT_DRIVE`, `CLIENT_PROVISION`, `TOOLS` and `ORCH_TOOLS` in
+`engine/mcp_agents.py`.
+
 Agent Manager has **one MCP program with two faces**, and it is easy to mix them up:
 
 | | Inside: agents | Outside: clients (ChatGPT…) |

@@ -128,7 +128,7 @@ shares the same memory. Turn it off with `AGMGD_BRAIN=off`.
 ## Documentation
 
 - **Docs and How-to**: the project's website lives in [`public/`](public/). Open `public/index.html`, then *How-to*
-  (thirteen guides, a real screenshot per step) and *Docs* (every feature, the MCP tools, the local API, security,
+  (fifteen guides, a real screenshot per step) and *Docs* (every feature, the MCP tools, the local API, security,
   troubleshooting).
 - [Install](docs/INSTALL.md) · [Repositories and their keys](docs/REPOSITORIES.md) · [Changelog](CHANGELOG.md)
 - [Architecture](docs/ARCHITECTURE.md) · [MCP reference: tools, examples, who may do what](docs/MCP.md) ·

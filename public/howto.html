@@ -28,7 +28,6 @@
         <li><a href="index.html#features">Features</a></li>
         <li><a href="howto.html" aria-current="page">How-to</a></li>
         <li><a href="docs.html">Docs</a></li>
-        <li><a href="docs.html#mcp-clients">MCP</a></li>
         <li><a href="index.html#loops">Loops</a></li>
         <li><a href="https://github.com/sonixz/agent-manager-gd" class="nav-cta" rel="noopener">GitHub</a></li>
       </ul>
@@ -87,6 +86,14 @@
           <img src="assets/howto/chatgpt/04.webp" width="1280" height="800" loading="lazy" alt="">
           <span><b>Let ChatGPT see and drive your agents</b><span>Connect ChatGPT to Agent Manager through OpenAI's tunnel: it reads your sessions, and if you let it, starts agents of its own in the repositories you choose. No port is opened: a small program from OpenAI runs on your computer and calls out. What ChatGPT reads goes to OpenAI and into your ChatGPT conversation. Tried in December 2026 with tunnel-client 0.0.21, a young program: OpenAI's screens change.</span><small>8 min · 4 steps</small></span>
         </a>
+        <a class="guide-card" href="#chatgpt-strict">
+          <img src="assets/howto/chatgpt-strict/02.webp" width="1280" height="800" loading="lazy" alt="">
+          <span><b>Let ChatGPT start a session with everything on</b><span>Have ChatGPT start a Claude Code session that must have Remote Control, the Second Brain, its journal and Loop0, or not start at all, and check afterwards what it really got.</span><small>4 min · 2 steps</small></span>
+        </a>
+        <a class="guide-card" href="#chatgpt-provision">
+          <img src="assets/howto/chatgpt-provision/02.webp" width="1280" height="800" loading="lazy" alt="">
+          <span><b>Let ChatGPT make a new project</b><span>Let ChatGPT create a private GitHub repository in a folder you chose, connected with its own deploy key, then start a session there. Off until you allow it, twice.</span><small>5 min · 2 steps</small></span>
+        </a>
         <a class="guide-card" href="#remote-control">
           <img src="assets/howto/remote-control/02.webp" width="1280" height="800" loading="lazy" alt="">
           <span><b>Follow a session from your phone</b><span>Keep an eye on a Claude Code session, and answer it, from claude.ai/code or the Claude app while you are away.</span><small>2 min · 2 steps</small></span>
@@ -118,6 +125,8 @@
         <p class="group">Agents</p>
         <a href="#agents">Let an agent start helpers (MCP)</a>
         <a href="#chatgpt">Let ChatGPT see and drive your agents</a>
+        <a href="#chatgpt-strict">Let ChatGPT start a session with everything on</a>
+        <a href="#chatgpt-provision">Let ChatGPT make a new project</a>
         <a href="#remote-control">Follow a session from your phone</a>
         <p class="group">Second Brain</p>
         <a href="#brain-document">A session that documents itself in the Brain</a>
@@ -389,6 +398,44 @@ export MCP_COMMAND=&#x27;PASTE THE LINE FROM AGENT MANAGER&#x27;
         </ol>
         <details class="trouble" open><summary>If it does not work</summary><ul><li><b><code>doctor</code> says the key is refused.</b> The key must belong to the organisation that owns the tunnel, with the right to use tunnels.</li><li><b>ChatGPT says the tool does not answer.</b> The terminal where <code>run</code> runs was closed, or the app is closed: start them again. The card's last call says whether anything came through.</li><li><b>ChatGPT sees the sessions but cannot start one.</b> Its level is <b>◉ Reads</b>, or no repository is ticked for it, or it asked for a shell: the answer it got says which.</li><li><b>ChatGPT shows four tools, or misses one after an update.</b> Four is the « Reads » level; « Drives » has sixteen. After an update of Agent Manager, the tunnel's MCP process still runs the old code: stop <code>run</code> with Ctrl+C and start it again, then refresh the connector in ChatGPT's settings, which keeps the list it read last.</li></ul></details>
         <p class="guide-next">More in the Docs: <a href="docs.html#mcp-clients">Clients from outside</a> · <a href="docs.html#mcp-examples">MCP examples</a> · <a href="docs.html#mcp">Agent Manager&#x27;s MCP server</a></p>
+      </article>
+
+      <article class="guide" id="chatgpt-strict">
+        <p class="guide-meta"><span>Agents</span><span>4 min</span><span>2 steps</span><span class="badge real" title="The agents' screens are real Claude Code and Codex screens, recorded on a fictional project and replayed">Real screens</span></p>
+        <h2>Let ChatGPT start a session with everything on</h2>
+        <p class="goal">Have ChatGPT start a Claude Code session that must have Remote Control, the Second Brain, its journal and Loop0, or not start at all, and check afterwards what it really got.</p>
+        <div class="note"><b>You need</b><ul><li>ChatGPT connected at <b>▶ Drives</b>, with a repository ticked (<a href="#chatgpt">Let ChatGPT see and drive your agents</a>)</li><li>Second Brain GD running; a server named <code>loop0</code> in <b>⌁ MCP</b>, if you want Loop0</li></ul></div>
+        <ol class="steps">
+          <li>
+            <div class="step-text"><p class="do">In <b>◐ › Connect other tools</b>, on ChatGPT's card, tick what its sessions start with: <b>Second Brain</b>, <b>documents itself</b>, <b>Remote Control</b>, and <b>loop0</b> under <i>MCP servers it may give them</i>.</p><p class="see">These are its defaults and its ceiling: ChatGPT may turn one off for a session, never on beyond them. It reads them with <code>my_profile</code>, where loop0 is allowed and opt-in.</p></div>
+            <figure class="shot"><img src="assets/howto/chatgpt-strict/01.webp" width="1280" height="800" loading="lazy" alt="Let ChatGPT start a session with everything on, step 1 of 2: These are its defaults and its ceiling: ChatGPT may turn one off for a session, never on beyond them. It reads them with my_profile, where loop0 is allowed and opt-in."></figure>
+          </li>
+          <li>
+            <div class="step-text"><p class="do">Ask ChatGPT: <span class="say">Start a Claude Code session in acme-store to add gift cards to the checkout, with Remote Control, the Second Brain, documenting and Loop0 required.</span></p><p class="see">It calls <code>start_session</code> with <code>"loop0": true</code> and <code>require</code>: the session starts with all four on, in a group named after ChatGPT, or it is not started at all and ChatGPT says why. Then ask <span class="say">What did that session really get?</span>: <code>session_status</code> keeps apart what was requested, what was applied, and each connection, verified or not.</p></div>
+            <figure class="shot"><img src="assets/howto/chatgpt-strict/02.webp" width="1280" height="800" loading="lazy" alt="Let ChatGPT start a session with everything on, step 2 of 2: It calls start_session with &quot;loop0&quot;: true and require: the session starts with all four on, in a group named after ChatGPT, or it is not started at all and ChatGPT says why. Then ask What did that session really get?: session_status keeps apart what was requested, what was applied, and each connection, verified or not."></figure>
+          </li>
+        </ol>
+        <details class="trouble" open><summary>If it does not work</summary><ul><li><b>ChatGPT says « not started, required but not allowed: remote ».</b> Remote Control is not ticked on its card: tick it and ask again. The refused call made nothing: no terminal, no branch, no key.</li><li><b>« loop0: no MCP server named loop0 ».</b> Add it in <b>⌁ MCP</b> under exactly that name, then tick it on the card.</li><li><b>« the Second Brain is not answering ».</b> Start Second Brain GD on the same computer, then ask again.</li><li><b>Remote Control and loop0 stay « unverified ».</b> By design: Agent Manager cannot see claude.ai's side nor the agent's MCP connection. Look on claude.ai/code or the Claude app; the agent calling loop0 is the proof. The Second Brain turns « verified » once its key was used.</li></ul></details>
+        <p class="guide-next">More in the Docs: <a href="docs.html#launch-options">Launch options asked, required, verified</a> · <a href="docs.html#mcp-examples">MCP examples</a> · <a href="docs.html#client-profile">What its sessions start with</a></p>
+      </article>
+
+      <article class="guide" id="chatgpt-provision">
+        <p class="guide-meta"><span>Agents</span><span>5 min</span><span>2 steps</span><span class="badge" title="Only the app matters in this guide">App only</span></p>
+        <h2>Let ChatGPT make a new project</h2>
+        <p class="goal">Let ChatGPT create a private GitHub repository in a folder you chose, connected with its own deploy key, then start a session there. Off until you allow it, twice.</p>
+        <div class="note"><b>You need</b><ul><li>ChatGPT connected at <b>▶ Drives</b> (<a href="#chatgpt">Let ChatGPT see and drive your agents</a>)</li><li>Your own <code>gh</code> logged in: the band at the top of <b>⎇ Repos</b> says so (<b>Log in with gh…</b>)</li></ul></div>
+        <ol class="steps">
+          <li>
+            <div class="step-text"><p class="do">In <b>⎇ Repos</b>, under <b>⤓ Provisioning by clients</b>, type the folder where new projects go (for example <code>C:\Git2026</code>), keep <b>public allowed</b> off, and press <b>Save</b>.</p><p class="see">The band says where, private only, and whether deploy keys may push. With no folder, provisioning is off for every client.</p></div>
+            <figure class="shot"><img src="assets/howto/chatgpt-provision/01.webp" width="1280" height="800" loading="lazy" alt="Let ChatGPT make a new project, step 1 of 2: The band says where, private only, and whether deploy keys may push. With no folder, provisioning is off for every client."></figure>
+          </li>
+          <li>
+            <div class="step-text"><p class="do">On ChatGPT's card in <b>◐ › Connect other tools</b>, tick <b>provisions repositories</b> and confirm. Then ask ChatGPT: <span class="say">Plan a private repository named status-page, and make it if the plan is ready.</span></p><p class="see">The question says what you allow: new repositories under your account, in your folders, each with its own key, nothing existing touched. ChatGPT calls <code>provision_plan</code> (eleven checks, nothing changed), then <code>provision_repo</code>: the repository, its folder, its key (only the public key goes to GitHub), GitHub's host key, the clone. The repository is then ticked for it, ready for <code>start_session</code>.</p></div>
+            <figure class="shot"><img src="assets/howto/chatgpt-provision/02.webp" width="1280" height="800" loading="lazy" alt="Let ChatGPT make a new project, step 2 of 2: The question says what you allow: new repositories under your account, in your folders, each with its own key, nothing existing touched. ChatGPT calls provision_plan (eleven checks, nothing changed), then provision_repo: the repository, its folder, its key (only the public key goes to GitHub), GitHub&#x27;s host key, the clone. The repository is then ticked for it, ready for start_session."></figure>
+          </li>
+        </ol>
+        <details class="trouble" open><summary>If it does not work</summary><ul><li><b>The plan is not ready.</b> Each failed check says what to do: tick <b>provisions repositories</b>, name a folder, log gh in, or choose a name that is free on GitHub and in the folder.</li><li><b>It stopped midway (« partial »).</b> The answer names the step and why. Fix it, then ask ChatGPT to call <code>provision_repo</code> again with the same name: it goes on from that step, and never makes the repository twice.</li><li><b>A session there cannot push.</b> Its deploy key reads only: <b>deploy keys write</b> was off. Check it in the band for the next projects; for this one, tick <i>Allow write access</i> on GitHub.</li><li><b>You want it gone.</b> That is yours, by hand: delete the repository on GitHub, <b>Disconnect</b> it in Repos, remove its folder. No tool deletes a repository.</li></ul></details>
+        <p class="guide-next">More in the Docs: <a href="docs.html#client-provision">New projects</a> · <a href="docs.html#mcp-examples">MCP examples</a> · <a href="docs.html#repos">Repositories and their keys</a></p>
       </article>
 
       <article class="guide" id="remote-control">

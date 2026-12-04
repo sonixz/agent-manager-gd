@@ -71,7 +71,7 @@ Fill one line per check, with its kind of evidence. A check is « passed » only
 | E2E-11 | real, partly | the same session | `second_brain: verified` (the Brain answered its calls); loop0 answered `loop0_guide`, `doc_template`, `lint_diagrams`, `validate_report` from the session; after its first proposal, `document: verified` (1 proposal received, waiting for the owner's approval in the Brain). loop0 and Remote Control stay `unverified` in `session_status` by design |  2026-12-04 |
 | E2E-12 | real, on an existing repository | this repository | Loop 54's commit pushed to its branch `am/agent-manager-gd-loop-54-documentation-v` (not main) | 2026-12-04 |
 | E2E-13 to E2E-15 | automated only | engine tests | — | — |
-| E2E-16 | not run | — | the owner confirms on claude.ai | — |
+| E2E-16 | observed, not proven automatically | the owner, on the session's terminal | the Loop 54 session's terminal shows Claude Code's Remote Control confirmation for claude.ai (reported by the owner, 2026-12-04). Agent Manager's `session_status` still says `unverified`, by design: it cannot see claude.ai. Open it on claude.ai/code or the Claude app to close this check | 2026-12-04 |
 | E2E-17 | not run | — | nothing to clean: nothing was created | — |
 
 E2E-10 to E2E-12 count for the strict launch and real MCP use, **not** for a provisioned repository: they must be run

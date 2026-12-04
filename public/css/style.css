@@ -825,9 +825,3 @@ p { margin: 0 0 1em; }
   .cmp-track { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cmp-base { grid-column: 1 / -1; } .cmp-rest { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .cmp-plus { opacity: 1; transform: none; transition: none; } }
-
-/* Loop 54: the path of a call from outside, drawn as four boxes with arrows between them */
-.arch.flow { list-style: none; padding: 0; margin: 24px 0 0; }
-.arch.flow .box:not(:last-child)::after { content: "→"; position: absolute; right: -11px; top: 50%; transform: translateY(-50%); color: var(--mint); font-weight: 700; z-index: 1; }
-@media (max-width: 900px) { .arch.flow .box::after { display: none; } }
-.outside .section-head h3 { font-size: clamp(1.3rem, 2.4vw, 1.7rem); }

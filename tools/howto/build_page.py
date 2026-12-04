@@ -107,7 +107,6 @@ def page(done: list[dict], coming: list[tuple[str, str]]) -> str:
         <li><a href="index.html#features">Features</a></li>
         <li><a href="howto.html" aria-current="page">How-to</a></li>
         <li><a href="docs.html">Docs</a></li>
-        <li><a href="docs.html#mcp-clients">MCP</a></li>
         <li><a href="index.html#loops">Loops</a></li>
         <li><a href="https://github.com/sonixz/agent-manager-gd" class="nav-cta" rel="noopener">GitHub</a></li>
       </ul>

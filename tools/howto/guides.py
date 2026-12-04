@@ -279,6 +279,67 @@ guide(
      ("Agent Manager's MCP server", "docs.html#mcp")])
 
 guide(
+    "chatgpt-strict", "Let ChatGPT start a session with everything on", "Agents", 4,
+    "Have ChatGPT start a Claude Code session that must have Remote Control, the Second Brain, its journal and "
+    "Loop0, or not start at all, and check afterwards what it really got.",
+    ["ChatGPT connected at <b>▶ Drives</b>, with a repository ticked "
+     "(<a href=\"#chatgpt\">Let ChatGPT see and drive your agents</a>)",
+     "Second Brain GD running; a server named <code>loop0</code> in <b>⌁ MCP</b>, if you want Loop0"],
+    [("In <b>◐ › Connect other tools</b>, on ChatGPT's card, tick what its sessions start with: <b>Second "
+      "Brain</b>, <b>documents itself</b>, <b>Remote Control</b>, and <b>loop0</b> under <i>MCP servers it may "
+      "give them</i>.",
+      "These are its defaults and its ceiling: ChatGPT may turn one off for a session, never on beyond them. It "
+      "reads them with <code>my_profile</code>, where loop0 is allowed and opt-in."),
+     ("Ask ChatGPT: <span class=\"say\">Start a Claude Code session in acme-store to add gift cards to the "
+      "checkout, with Remote Control, the Second Brain, documenting and Loop0 required.</span>",
+      "It calls <code>start_session</code> with <code>\"loop0\": true</code> and <code>require</code>: the session "
+      "starts with all four on, in a group named after ChatGPT, or it is not started at all and ChatGPT says why. "
+      "Then ask <span class=\"say\">What did that session really get?</span>: <code>session_status</code> keeps "
+      "apart what was requested, what was applied, and each connection, verified or not."),
+     ],
+    [("ChatGPT says « not started, required but not allowed: remote ».", "Remote Control is not ticked on its "
+      "card: tick it and ask again. The refused call made nothing: no terminal, no branch, no key."),
+     ("« loop0: no MCP server named loop0 ».", "Add it in <b>⌁ MCP</b> under exactly that name, then tick it on "
+      "the card."),
+     ("« the Second Brain is not answering ».", "Start Second Brain GD on the same computer, then ask again."),
+     ("Remote Control and loop0 stay « unverified ».", "By design: Agent Manager cannot see claude.ai's side nor "
+      "the agent's MCP connection. Look on claude.ai/code or the Claude app; the agent calling loop0 is the proof. "
+      "The Second Brain turns « verified » once its key was used.")],
+    [("Launch options asked, required, verified", "docs.html#launch-options"), ("MCP examples", "docs.html#mcp-examples"),
+     ("What its sessions start with", "docs.html#client-profile")])
+
+guide(
+    "chatgpt-provision", "Let ChatGPT make a new project", "Agents", 5,
+    "Let ChatGPT create a private GitHub repository in a folder you chose, connected with its own deploy key, "
+    "then start a session there. Off until you allow it, twice.",
+    ["ChatGPT connected at <b>▶ Drives</b> (<a href=\"#chatgpt\">Let ChatGPT see and drive your agents</a>)",
+     "Your own <code>gh</code> logged in: the band at the top of <b>⎇ Repos</b> says so (<b>Log in with gh…</b>)"],
+    [("In <b>⎇ Repos</b>, under <b>⤓ Provisioning by clients</b>, type the folder where new projects go (for "
+      "example <code>C:\\Git2026</code>), keep <b>public allowed</b> off, and press <b>Save</b>.",
+      "The band says where, private only, and whether deploy keys may push. With no folder, provisioning is off "
+      "for every client."),
+     ("On ChatGPT's card in <b>◐ › Connect other tools</b>, tick <b>provisions repositories</b> and confirm. "
+      "Then ask ChatGPT: <span class=\"say\">Plan a private repository named status-page, and make it if the "
+      "plan is ready.</span>",
+      "The question says what you allow: new repositories under your account, in your folders, each with its own "
+      "key, nothing existing touched. ChatGPT calls <code>provision_plan</code> (eleven checks, nothing changed), "
+      "then <code>provision_repo</code>: the repository, its folder, its key (only the public key goes to GitHub), "
+      "GitHub's host key, the clone. The repository is then ticked for it, ready for <code>start_session</code>."),
+     ],
+    [("The plan is not ready.", "Each failed check says what to do: tick <b>provisions repositories</b>, name a "
+      "folder, log gh in, or choose a name that is free on GitHub and in the folder."),
+     ("It stopped midway (« partial »).", "The answer names the step and why. Fix it, then ask ChatGPT to call "
+      "<code>provision_repo</code> again with the same name: it goes on from that step, and never makes the "
+      "repository twice."),
+     ("A session there cannot push.", "Its deploy key reads only: <b>deploy keys write</b> was off. Check it in "
+      "the band for the next projects; for this one, tick <i>Allow write access</i> on GitHub."),
+     ("You want it gone.", "That is yours, by hand: delete the repository on GitHub, <b>Disconnect</b> it in "
+      "Repos, remove its folder. No tool deletes a repository.")],
+    [("New projects", "docs.html#client-provision"), ("MCP examples", "docs.html#mcp-examples"),
+     ("Repositories and their keys", "docs.html#repos")],
+    real=False)
+
+guide(
     "brain-document", "A session that documents itself in the Brain", "Second Brain", 4,
     "Start an agent that reads where the project stands in your Second Brain, then proposes your words, its decisions "
     "and a journal as it works.",

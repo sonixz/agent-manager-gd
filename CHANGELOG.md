@@ -5,20 +5,21 @@ Newest first.
 
 ## Unreleased: alpha
 
-### The documentation catches up, and a plan to test it for real (Loop 54)
-- New in `docs/`: [ARCHITECTURE.md](docs/ARCHITECTURE.md) (Agent Manager, its two MCP faces, and the Second Brain and
-  loop0 as companions, never requirements), [MCP.md](docs/MCP.md) (the 16 tools of a client from outside and the 17
-  of an agent, with their parameters, real examples of `my_profile`, `start_session` with `require`,
-  `provision_plan`, `provision_repo` and `provision_status`, requested, applied and verified kept apart, and who may
-  do what), [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) (restarting the engine without touching tmux, an MCP
-  process or a ChatGPT tool list older than the code, reconnecting) and
-  [E2E-VALIDATION.md](docs/E2E-VALIDATION.md) (a versioned plan for the real end-to-end test, its matrix, and results
-  kept apart: real, observed, automated, not run).
-- The website: an « MCP » link in the menu, a « From outside » part on the home page (the path of a call, an
-  example), MCP examples, troubleshooting and « What is verified » in the Docs, a step in the ChatGPT guide for an old
-  tool list. The home page's MCP drawing no longer says six tools: there are seventeen.
-- README: thirteen How-to guides (it said twelve), the companions and clients from outside in its diagram, the new
-  pages. SECURITY.md says what clients from outside may do, and what Agent Manager cannot see.
+### Practical docs for driving Agent Manager from outside (Loop 54)
+- Two new How-to guides, with screenshots of the real app: « Let ChatGPT start a session with everything on » (what
+  its sessions start with, `require`, what was asked, applied and verified) and « Let ChatGPT make a new project »
+  (where it may make one, the permission on its card, plan first, resuming, undoing by hand). The ChatGPT guide says
+  what to do when ChatGPT shows four tools, or misses one after an update.
+- New in `docs/`: [MCP.md](docs/MCP.md) (the 16 tools of a client at « Drives » and the 17 of an agent, with their
+  parameters, real examples, and who may do what), [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) (restarting the
+  engine without touching tmux, a tunnel or a ChatGPT tool list older than the code, reconnecting),
+  [ARCHITECTURE.md](docs/ARCHITECTURE.md) (the Second Brain and loop0 as companions, never requirements) and
+  [E2E-VALIDATION.md](docs/E2E-VALIDATION.md) (the plan for the real end-to-end test, results kept apart: real,
+  observed, automated, not run).
+- The Docs: MCP examples, troubleshooting the engine and the tunnel, « What is verified, and what is not yet ». The
+  home page: one line under « Connect other tools » with links, and its MCP drawing says 17 tools, not 6.
+- README (fifteen How-to guides; it said twelve), SECURITY.md (clients from outside, what Agent Manager cannot see)
+  and docs/REPOSITORIES.md follow.
 
 ### New projects, provisioned by a client you allow (Loop 53)
 - A client whose card says « provisions repositories » (off by default) makes a new project through MCP:

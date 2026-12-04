@@ -26,14 +26,15 @@ func shot(name: String) -> void:
 
 
 ## A How-to step: the window at 1280×800, to public/assets/howto/<guide>/NN.webp.
-func hshot(gid: String, n: int) -> void:
+## quality: lower for a guide whose pictures would take the website over its weight (tools/site.sh checks it).
+func hshot(gid: String, n: int, quality := 0.88) -> void:
 	for i in 3:
 		await process_frame
 	var dir := OS.get_environment("SHOW_HOWTO").path_join(gid)
 	DirAccess.make_dir_recursive_absolute(dir)
 	var img := root.get_texture().get_image()
 	img.resize(1280, 800, Image.INTERPOLATE_LANCZOS)
-	img.save_webp(dir.path_join("%02d.webp" % n), true, 0.88)
+	img.save_webp(dir.path_join("%02d.webp" % n), true, quality)
 	report.append("howto %s %02d" % [gid, n])
 
 
@@ -59,6 +60,20 @@ func _review_pick(part: String) -> void:
 			main.review_file = i
 			main.review_files.select(i)
 	main._render_review_file()
+
+
+## The app run from a worktree shows that worktree's path in Connect other tools; a picture says the repository's
+## usual path instead, as the app shows it when run from it (the other How-to pictures show that one).
+func _plain_paths() -> void:
+	var here := ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir()
+	var usual := here.get_base_dir().get_base_dir().path_join("agent-manager-gd") if here.contains("-worktrees/") else here
+	if here == usual:
+		return
+	for n in main.find_children("*", "", true, false):
+		if (n is Label or n is LineEdit or n is TextEdit) and str(n.text).contains(here):
+			n.text = str(n.text).replace(here, usual)
+		elif n is RichTextLabel and (n as RichTextLabel).text.contains(here):
+			(n as RichTextLabel).text = (n as RichTextLabel).text.replace(here, usual)
 
 
 func wait(s: float) -> void:
@@ -2357,6 +2372,81 @@ for i in range(600):
 			var c0: Dictionary = (main.clients_last.get("clients", []) as Array)[0]
 			report.append("howto chatgpt: %s %s cap %s calls %d repos %d" % [c0["name"], c0["level"], c0["cap"], int(c0.get("calls", 0)), (c0.get("repos", []) as Array).size()])
 			await hshot(g, 4)
+		"howto-chatgpt-strict":  # Loop 54: what ChatGPT's sessions start with, and one started with all four required
+			var g := "chatgpt-strict"
+			var repo: Dictionary = await main.engine.call_api("POST", "/repos", {"url": "git@github.com:acme/acme-store.git", "local_path": code.path_join("acme-store")})
+			# loop0 in ⌁ MCP: an address only (never called here: nothing is tested in a capture)
+			await main.engine.call_api("POST", "/mcp", {"name": "loop0", "url": "https://loop0.example.com/mcp", "note": "the loop method"})
+			var gpt: Dictionary = await main.engine.call_api("POST", "/mcp-clients", {"name": "ChatGPT", "level": "drive", "cap": "auto", "repos": [str(repo["id"])]})
+			var gid := str(gpt.get("id", ""))
+			await main.engine.call_api("POST", "/mcp-clients/%s/set" % gid, {"profile": {"brain": true, "document": true, "remote": true, "mcps": ["loop0"]}})
+			main.set_view("connect")
+			await wait(2.0)
+			await main._load_clients()
+			await wait(0.4)
+			var sc: ScrollContainer = main.clients_box.get_parent().get_parent()
+			sc.scroll_vertical = 100000
+			await wait(0.8)
+			_plain_paths()
+			await wait(0.2)
+			await hshot(g, 1, 0.45)
+			# ChatGPT's call, as the tunnel would pass it: start_session with the four launch options required
+			var tok := FileAccess.get_file_as_string(OS.get_environment("AGMGD_HOME").path_join("mcp-clients/%s.token" % gid)).strip_edges()
+			var http := HTTPRequest.new()
+			main.add_child(http)
+			var body := JSON.stringify({"name": "Gift cards at checkout", "tool": "claude", "repo": str(repo["id"]), "loop0": true,
+				"require": ["remote", "brain", "document", "loop0"]})
+			http.request("http://127.0.0.1:%d/client/sessions" % main.engine.port, ["Authorization: Bearer " + tok, "Content-Type: application/json"], HTTPClient.METHOD_POST, body)
+			var res: Array = await http.request_completed
+			http.queue_free()
+			var got: Dictionary = JSON.parse_string((res[3] as PackedByteArray).get_string_from_utf8())
+			var launch: Dictionary = got.get("launch", {})
+			report.append("howto chatgpt-strict: %s differences %s applied %s" % [str(got.get("id", got.get("error", "?"))), str(launch.get("differences", "?")), str(launch.get("applied", {}))])
+			if got.has("id"):
+				_map(str(got["id"]), "checkout-working")   # a recorded Claude Code screen, as in the other guides
+				_state(str(got["id"]), "claude", WORKING)
+			await wait(1.5)
+			await main.refresh()
+			main.set_view("focus")
+			if got.has("id"):
+				main.select(str(got["id"]))
+			await wait(2.5)
+			await hshot(g, 2, 0.45)
+		"howto-chatgpt-provision":  # Loop 54: where clients may make projects, and the permission on the card (no project is made here)
+			var g := "chatgpt-provision"
+			# gh stands in (tests/python/standins/gh): logged in as « dev »; nothing reaches GitHub
+			var ghf := FileAccess.open(OS.get_environment("GH_STANDIN"), FileAccess.WRITE)
+			ghf.store_string(JSON.stringify({"logged_in": true, "account": "dev", "scopes": ["repo", "read:org", "admin:public_key"]}))
+			ghf.close()
+			await main.engine.call_api("POST", "/provisioning", {"policy": {"roots": [code], "public": false, "write": true}})
+			var gpt: Dictionary = await main.engine.call_api("POST", "/mcp-clients", {"name": "ChatGPT", "level": "drive", "cap": "auto"})
+			main.set_view("repos")
+			await wait(1.0)
+			await main._load_github(true)
+			await wait(1.5)
+			# the root is the demo's temporary ~/code: the band says it as the owner would read it
+			for l in main.find_children("*", "Label", true, false):
+				if (l as Label).text.begins_with("in " + code):
+					(l as Label).text = (l as Label).text.replace(code, "~/code")
+			for le in main.find_children("*", "LineEdit", true, false):
+				if (le as LineEdit).text == code:
+					(le as LineEdit).text = "~/code"
+			await wait(0.5)
+			await hshot(g, 1, 0.45)
+			main.set_view("connect")
+			await wait(2.0)
+			await main._load_clients()
+			await wait(0.4)
+			var sc: ScrollContainer = main.clients_box.get_parent().get_parent()
+			sc.scroll_vertical = 100000
+			await wait(0.6)
+			for cb in main.clients_box.find_children("*", "CheckBox", true, false):
+				if (cb as CheckBox).text == "provisions repositories":
+					(cb as CheckBox).button_pressed = true   # the owner's tick: the confirmation opens
+			await wait(1.0)
+			_plain_paths()
+			report.append("howto chatgpt-provision: client %s, policy roots set" % str(gpt.get("id", "?")))
+			await hshot(g, 2, 0.45)
 		"howto-agents":
 			var g := "agents"
 			var lead: Dictionary = await main.engine.call_api("POST", "/sessions", {"name": "Release lead", "tool": "claude", "cwd": code.path_join("orbit-api"), "group": "Orbit API", "brain": true})

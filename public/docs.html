@@ -28,7 +28,6 @@
         <li><a href="index.html#features">Features</a></li>
         <li><a href="howto.html">How-to</a></li>
         <li><a href="docs.html" aria-current="page">Docs</a></li>
-        <li><a href="docs.html#mcp-clients">MCP</a></li>
         <li><a href="index.html#loops">Loops</a></li>
         <li><a href="https://github.com/sonixz/agent-manager-gd" class="nav-cta" rel="noopener">GitHub</a></li>
       </ul>
@@ -579,7 +578,10 @@
 <span class="c">// provision_repo stopped at a step answers:</span>
 {"provision": "a1b2c3d4", "state": "partial", "error": "stopped at « deploy_key »: …"}
 <span class="c">// call provision_repo again with the same name: it goes on from there; provision_status reads it</span></pre>
-        <p>Every tool with its parameters, real answers, the privilege table and how to undo a project:
+        <p>Step by step, with pictures: <a href="howto.html#chatgpt">Let ChatGPT see and drive your agents</a>,
+          <a href="howto.html#chatgpt-strict">a session with everything on</a>,
+          <a href="howto.html#chatgpt-provision">a new project</a>.
+          Every tool with its parameters, real answers, the privilege table and how to undo a project:
           <a href="https://github.com/sonixz/agent-manager-gd/blob/main/docs/MCP.md" rel="noopener">docs/MCP.md</a>.</p>
 
         <h2 id="mcp-servers">Your MCP servers</h2>
@@ -1031,8 +1033,9 @@
           On the owner's computer, on 2026-12-04: ChatGPT read 16 tools and its profile, and a plan for a private
           throw-away repository came back ready with 11 of 11 checks, nothing created; a session started by ChatGPT with
           the four launch options required got all four, and the Second Brain saw it working. <b>Not verified for real
-          yet</b>: making a repository on GitHub through a client, its deploy key and clone, a session in it, and Remote
-          Control seen on claude.ai. The plan to check them, step by step, with the results kept apart by kind of
+          yet</b>: making a repository on GitHub through a client, its deploy key and clone, and a session in it.
+          Remote Control: the owner saw Claude Code's confirmation in that session's terminal; Agent Manager cannot see
+          claude.ai, so it still says « unverified ». The plan to check them, step by step, with the results kept apart by kind of
           evidence: <a href="https://github.com/sonixz/agent-manager-gd/blob/main/docs/E2E-VALIDATION.md" rel="noopener">docs/E2E-VALIDATION.md</a>.</p>
       </article>
     </div>

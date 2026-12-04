@@ -28,7 +28,6 @@
         <li><a href="#features">Features</a></li>
         <li><a href="howto.html">How-to</a></li>
         <li><a href="docs.html">Docs</a></li>
-        <li><a href="#outside">MCP</a></li>
         <li><a href="#loops">Loops</a></li>
         <li><a href="https://github.com/sonixz/agent-manager-gd" class="nav-cta" rel="noopener">GitHub</a></li>
       </ul>
@@ -87,7 +86,7 @@
           <li><a href="#control-room"><span class="fx-n">03</span><span class="fx-i">◉</span><b>The control room</b><small>Who works, who waits, who asks</small></a></li>
           <li><a href="#continuity"><span class="fx-n">04</span><span class="fx-i">⟲</span><b>Nothing is lost</b><small>History, resume, fork, review, wrap up</small></a></li>
           <li><a href="#brain"><span class="fx-n">05</span><span class="fx-i">✦</span><b>Preserve what they learn</b><small>Second Brain, through MCP</small></a></li>
-          <li><a href="#mcp"><span class="fx-n">06</span><span class="fx-i">⇄</span><b>Built-in MCP</b><small>Agents pilot agents; ChatGPT from outside; the orchestrator</small></a></li>
+          <li><a href="#mcp"><span class="fx-n">06</span><span class="fx-i">⇄</span><b>Built-in MCP</b><small>Agents pilot agents; the orchestrator</small></a></li>
           <li><a href="#git"><span class="fx-n">07</span><span class="fx-i">⎇</span><b>Repos and keys</b><small>One key per repository, branches mapped</small></a></li>
           <li><a href="#machine"><span class="fx-n">08</span><span class="fx-i">▦</span><b>Your machine, in sight</b><small>WSL memory, by session, over time</small></a></li>
           <li><a href="#cloud"><span class="fx-n">09</span><span class="fx-i">☁</span><b>Cloud sandboxes</b><small>A price before, a tunnel after</small></a></li>
@@ -402,51 +401,14 @@
               <p class="connect-title"><span>◐</span> Connect other tools</p>
               <p>The same server for any MCP client outside the app, with the command to paste: Claude Code, Codex or
                 another tool can <b>list</b>, <b>read</b> and <b>start</b> sessions. It can never type into one, nor approve.</p>
+              <p style="margin-top: 8px">ChatGPT, from outside: through OpenAI's tunnel, with a key and a level of its own
+                (4 tools to read, 16 to drive its own sessions). <a href="howto.html#chatgpt">Connect it</a> ·
+                <a href="docs.html#mcp-clients">What it may do</a></p>
             </div>
           </div>
           <figure class="screen">
             <img src="assets/showcase/agents.webp" width="1920" height="1200" loading="lazy" alt="A lead Claude Code session and two helper sessions it started through the MCP server, shown in a grid, each marked « ↳ Lead » in the list.">
           </figure>
-        </div>
-
-        <div id="outside" class="outside reveal" style="margin-top: clamp(40px, 6vw, 72px)">
-          <div class="section-head center">
-            <h3>From outside: ChatGPT drives, inside your rules</h3>
-            <p class="muted">The same server, reached through OpenAI's tunnel: a small program of OpenAI's runs on your
-              computer and calls out, so no port is opened. Each client has its own key and a level the engine checks on
-              every call: <b>◉ Reads</b> (4 tools) or <b>▶ Drives</b> (16 tools).</p>
-          </div>
-          <ol class="arch flow" aria-label="The path of a call from ChatGPT to your sessions">
-            <li class="box"><h3>ChatGPT</h3><p>Asks through a connector with « No authentication »: the door is your tunnel.</p></li>
-            <li class="box"><h3>OpenAI's tunnel</h3><p><code>tunnel-client run</code> on this computer, calling out to api.openai.com.</p></li>
-            <li class="box"><h3>A client of yours</h3><p>Its own key and level, the repositories you tick, at most its cap; removed in one click.</p></li>
-            <li class="box"><h3>Your sessions</h3><p>Claude Code or Codex, never a shell; you approve what they ask, as for any agent.</p></li>
-          </ol>
-          <div class="feat" style="margin-top: 28px">
-            <div class="feat-text">
-              <ul class="checks">
-                <li><b>Required, or not started.</b> <code>require</code> names Remote Control, the Second Brain,
-                  documenting, loop0: the session starts with each really on, or nothing is made.</li>
-                <li><b>Asked, applied, verified.</b> <code>session_status</code> keeps them apart; what Agent Manager
-                  cannot see stays « unverified », never guessed.</li>
-                <li><b>New projects, on your word.</b> Off until you name a root and tick the client: a plan that
-                  changes nothing, then a private repository with its own deploy key (public key only), resumable,
-                  nothing taken over.</li>
-              </ul>
-              <p class="muted"><a href="docs.html#mcp-clients">Clients from outside</a> ·
-                <a href="docs.html#mcp-examples">Examples</a> · <a href="howto.html#chatgpt">Connect ChatGPT, step by step</a></p>
-            </div>
-            <figure class="screen">
-              <div class="bar"><span class="dots"><i></i><i></i><i></i></span>start_session · an example</div>
-<pre class="term" aria-label="An example call: start_session in a ticked repository, with loop0 and the four launch options required">{"name": "Fix the broken links",
- "tool": "claude", "repo": "3873f41f",
- "worktree": true, "loop0": true,
- "require": ["remote", "brain",
-             "document", "loop0"]}
-<span class="c">// launch: requested = applied,</span>
-<span class="c">// differences: [], Brain verified</span></pre>
-            </figure>
-          </div>
         </div>
 
         <div id="orchestrator" class="orch reveal">
@@ -753,7 +715,7 @@
           </div>
           <div class="loop-list collapsed">
             <article class="loop ph-site" data-phase="site" data-loop="Site"><p class="loop-tag">Website · Nov 2026</p><h3>A 30-second film, and this page</h3><p>The real app filmed on a private virtual display, cut and narrated; this home page rebuilt around it, one section per feature with new screenshots, and this line of loops that scales.</p></article>
-            <article class="loop ph-site" data-phase="site" data-loop="54"><p class="loop-tag"><span class="when">Loop 54</span> · Docs</p><h3>The documentation catches up, and a plan to test it for real</h3><p>The MCP reference with its 16 client tools, real examples and who may do what; the architecture with Loop0 and the Second Brain as companions, never requirements; troubleshooting the engine apart from tmux; an end-to-end plan that keeps real, observed and simulated results apart.</p></article>
+            <article class="loop ph-site" data-phase="site" data-loop="54"><p class="loop-tag"><span class="when">Loop 54</span> · Docs</p><h3>Practical docs for driving Agent Manager from outside</h3><p>How-to guides and a reference for ChatGPT and other MCP clients: profile and permissions, sessions that must start complete, new projects with their own deploy key, stopping and lending sessions, and what to do when the engine, the tunnel or a tool list is out of date. An end-to-end plan keeps real, observed and simulated results apart.</p></article>
             <article class="loop ph-git" data-phase="git" data-loop="53"><p class="loop-tag"><span class="when">Loop 53</span> · Git</p><h3>New projects, made by a client you allow</h3><p>ChatGPT, when its card says so, makes a new project: a GitHub repository (private unless you allow public), its folder in a root folder you name, its own key added as its deploy key (the public key only), GitHub's host key checked, the clone checked. A plan first that changes nothing; each step recorded and taken up again; nothing existing taken over.</p></article>
             <article class="loop ph-brain" data-phase="brain" data-loop="52"><p class="loop-tag"><span class="when">Loop 52</span> · Brain &amp; agents</p><h3>What a session starts with, required and verified</h3><p>start_session names Remote Control, the Second Brain, documenting and Loop0, and may require them: the session starts with each really on, or not at all. session_status says what was asked, what it got, and whether each connection was seen working.</p></article>
             <article class="loop ph-safety" data-phase="safety" data-loop="51"><p class="loop-tag"><span class="when">Loop 51</span> · Safety</p><h3>Sessions under control</h3><p>What a session starts with is said out loud; agents and ChatGPT stop the sessions they started, nothing deleted; you lend a session you already have to ChatGPT and take it back in one click; the Second Brain can file journals without waiting, off by default.</p></article>
