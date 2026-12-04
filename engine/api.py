@@ -475,6 +475,9 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(200, sessions.tree())
                 if parts == ["sessions"] and method == "POST":
                     b = self._body()
+                    # Loop 52: what the launch asks for is recorded; what it requires is on, or nothing starts
+                    requested, need = sessions.parse_launch(b, ("agent:" + str(b["parent"])) if b.get("parent") else "app")
+                    b = {**b, **{k: requested[k] for k in ("remote", "document", "brain") if requested[k] is not None}}
                     # Loop 51b: an agent's child documents itself when its parent does, unless told (document None)
                     doc = bool(b["document"]) if "document" in b else (None if b.get("parent") else False)
                     made = (sessions.create(str(b.get("name", "")), str(b.get("tool", "shell")),
@@ -488,8 +491,10 @@ def make_handler(sessions: Sessions, token: str):
                                                             str(b.get("access", "")), b.get("extra_dirs") or [],
                                                             bool(b.get("os_sandbox", False)), b.get("secrets") or [],
                                                             str(b.get("sandbox", "")), str(b.get("expert", "")),
-                                                            b.get("mcps") or [], str(b.get("first", ""))))
-                    return self._reply(201, {**made, "profile": sessions.launch_profile(made["id"])})
+                                                            sessions.with_loop0(b.get("mcps"), requested["loop0"]),
+                                                            str(b.get("first", "")), require=need, requested=requested))
+                    return self._reply(201, {**made, "profile": sessions.launch_profile(made["id"]),
+                                             "launch": sessions.launch_state(made["id"])})
                 # Loop 46: agents and cloud machines; what costs or faces the internet waits for the owner
                 if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "machines" and method == "GET":
                     return self._reply(200, {"machines": sessions.agent_machines(parts[1])})
@@ -511,6 +516,8 @@ def make_handler(sessions: Sessions, token: str):
                         return self._reply(200, sessions.get(sid))
                     if method == "GET" and action == "attach":
                         return self._reply(200, {"command": sessions.attach_command(sid)})
+                    if method == "GET" and action == "launch":   # Loop 52: asked, applied, verified
+                        return self._reply(200, sessions.launch_state(sid))
                     if method == "GET" and action == "preview":
                         q = parse_qs(url.query)
                         return self._reply(200, {"text": sessions.preview(sid, int(q.get("lines", ["30"])[0]))})
@@ -630,7 +637,8 @@ def make_handler(sessions: Sessions, token: str):
             try:
                 if parts == ["whoami"] and method == "GET":
                     return self._reply(200, {**{k: client[k] for k in ("id", "name", "level", "cap", "repos")},
-                                             "profile": client["profile"], "profile_legacy": client["profile_legacy"]})
+                                             "profile": client["profile"], "profile_legacy": client["profile_legacy"],
+                                             **({"launch_options": sessions.client_launch_options(client)} if drive else {})})
                 if parts == ["sessions"] and method == "GET":
                     return self._reply(200, {"sessions": [sessions.client_view(s) for s in sessions.list()]})
                 if parts == ["experts"] and method == "GET":
@@ -648,6 +656,12 @@ def make_handler(sessions: Sessions, token: str):
                     sid, action = parts[1], (parts[2] if len(parts) > 2 else "")
                     if method == "GET" and action == "":
                         return self._reply(200, sessions.client_view(sessions.get(sid)))
+                    if method == "GET" and action == "launch" and drive:   # Loop 52: its own sessions, or one lent to it
+                        s = sessions.get(sid)
+                        loan = sessions.loan_of(sid)
+                        if s.get("client") != client["id"] and not (loan and loan["client_id"] == client["id"]):
+                            raise PermissionError("the launch of a session you did not start is not yours to read")
+                        return self._reply(200, sessions.launch_state(sid))
                     if method == "GET" and action == "screen":
                         q = parse_qs(url.query)
                         return self._reply(200, {"text": sessions.client_screen(sid, int(q.get("lines", ["40"])[0]))})

@@ -420,14 +420,14 @@
         <table>
           <tr><th>Tool</th><th>Does</th><th>On</th></tr>
           <tr><td><code>list_sessions</code></td><td>every session and its state</td><td>any session</td></tr>
-          <tr><td><code>session_status</code></td><td>working, waits, asks, done</td><td>any session</td></tr>
+          <tr><td><code>session_status</code></td><td>working, waits, asks, done; and <code>launch</code>: what its start asked for, what it really got, each connection verified or not (<a href="#launch-options">Loop 52</a>)</td><td>any session</td></tr>
           <tr><td><code>read_screen</code></td><td>what a terminal shows now</td><td>any session</td></tr>
           <tr><td><code>list_machines</code></td><td>every cloud machine: state, sessions, whether a port is bound to its public URL (and which), « yours »</td><td>all machines</td></tr>
           <tr><td><code>create_machine</code></td><td>asks you for a cloud machine, without a volume (a sandbox) or with one (for a service), persistent or not: repository, size, name, expert, secrets it holds; waits for your answer; its first session is the agent's child</td><td>on your approval</td></tr>
           <tr><td><code>destroy_machine</code>, <code>expose_machine</code></td><td>ask you to destroy one, or to bind one of its ports (<code>port</code>) to its public URL; wait for your answer</td><td>its own machines, on your approval</td></tr>
           <tr><td><code>stop_machine</code>, <code>start_machine</code>, <code>unexpose_machine</code>, <code>machine_status</code></td><td>pause, start again (within the budget), unbind its public URL, read one machine or a request</td><td>its own machines, at once</td></tr>
           <tr><td><code>list_experts</code></td><td>the experts: what they know, the tool, the secrets they need</td><td>the owner's experts</td></tr>
-          <tr><td><code>start_session</code></td><td>a child session: Claude Code, Codex or a shell; with <code>sandbox</code>, on that cloud sandbox's machine (never a new machine); with <code>expert</code>, as that expert (its secrets only if the parent holds them); with <code>mcps</code>, MCP servers its own session has. It has Remote Control and documents itself when its parent does (<code>remote</code>, <code>document</code>: false to opt out). The answer's <code>profile</code> says what it really got</td><td>new, shown « ↳ parent »</td></tr>
+          <tr><td><code>start_session</code></td><td>a child session: Claude Code, Codex or a shell; with <code>sandbox</code>, on that cloud sandbox's machine (never a new machine); with <code>expert</code>, as that expert (its secrets only if the parent holds them); with <code>mcps</code>, MCP servers its own session has. It has Remote Control and documents itself when its parent does (<code>remote</code>, <code>document</code>: false to opt out); the Second Brain unless <code>brain</code>: false; <code>loop0</code> when its parent has that server; <code>require</code> names what must really be on, or nothing starts. The answer's <code>profile</code> says what it really got, <code>launch</code> what was asked, applied and verified</td><td>new, shown « ↳ parent »</td></tr>
           <tr><td><code>stop_session</code></td><td><code>interrupt</code> (Escape: its turn stops, it keeps running) or <code>stop</code> (its terminal ends) with a <code>reason</code>. Nothing is deleted: what it was doing is kept, its conversation, record and Second Brain key stay, and its header says « ■ stopped by » whom, when and why; resume brings it back. With sessions still running under it, refused (they are listed) unless <code>descendants: cascade</code>, deepest first</td><td>the sessions it started and theirs; never itself, yours, the orchestrator, an archived one, one on a cloud machine, or one lent to a client who holds it</td></tr>
           <tr><td><code>restart_session</code></td><td>bring back a session that has ended or is gone, on its own conversation (or a fresh one with <code>fresh</code>); the session's header then says « ↻ brought back by » that session, and when</td><td>any session, yours too; never one that runs nor an archived one</td></tr>
           <tr><td><code>send_to_session</code></td><td>write to a session</td><td>its own children only, and not while one is lent to a client who holds it</td></tr>
@@ -477,6 +477,34 @@
           got and <code>notes</code> what was lowered. <code>my_profile</code> reads it. A client made now starts with the
           Second Brain, documenting and Remote Control on; a client made before Loop 51 keeps what it had (no Remote
           Control, no documenting) until you click <b>Use the new defaults</b>.</p>
+        <h3 id="launch-options">Launch options asked, required, verified (Loop 52)</h3>
+        <p>Four options of <code>start_session</code> have a name, for agents and for clients alike, the same names as
+          New session's boxes: <code>remote</code> (Claude Code's Remote Control), <code>brain</code> (the Second Brain's
+          MCP server, with a key of the session's own), <code>document</code> (it files its journal and decisions in the
+          Brain; needs <code>brain</code>, Claude Code only) and <code>loop0</code> (the server of ⌁ MCP named
+          <code>loop0</code>, the same as <code>mcps: ["loop0"]</code>). Not said, each comes from the client's profile, or
+          from the parent agent. <code>require</code>, a list of these names, asks for each and refuses to lower one: the
+          session starts with all of them really on, or it is not started at all (no terminal, no worktree, no key) and
+          the error says why. Without <code>require</code> nothing changes: what the profile does not allow is lowered and
+          said in <code>notes</code>.</p>
+        <p>What a client may ask is in <code>my_profile</code>'s <code>launch_options</code>: for each option its default
+          and whether it may turn it on (for <code>loop0</code>: ticked in its card, or given to every session, and in
+          ⌁ MCP). Your rules hold: a call never widens the profile, the cap stays the cap, and nothing in your
+          configuration is changed by a call.</p>
+        <p><code>session_status</code> answers with <code>launch</code>: <code>requested</code> (what the call said,
+          <code>null</code> where it said nothing, by whom), <code>required</code>, <code>applied</code> (what the session
+          really has now), <code>differences</code> between the two, and <code>connections</code>, each
+          <code>verified</code> (seen working), <code>unverified</code> (set up, not seen yet or not visible from here),
+          <code>failed</code> or <code>off</code>. The Second Brain is verified when the Brain has answered calls made with
+          the session's key, documenting when it has received an item the session proposed. Remote Control and the MCP
+          servers stay unverified: Agent Manager starts Claude Code with them but cannot see claude.ai's side nor the
+          agent's MCP handshake (a server's last Test in ⌁ MCP is given as a hint). A client reads the launch of its own
+          sessions and of those you lend it, never of others. No key, key id or secret is in it. A session started before
+          Loop 52 says that what it asked for was not recorded.</p>
+        <p>The standard you set on 2026-12-03 (Remote Control, Loop0, the Second Brain and documenting on for every
+          session ChatGPT starts) is asked as <code>"loop0": true, "require": ["remote", "brain", "document",
+          "loop0"]</code>; for it to pass, ChatGPT's card has Remote Control, the Second Brain and <code>loop0</code>
+          ticked, and the Brain is running.</p>
         <h3 id="client-lend">Lending it a session you already have</h3>
         <p><b>Lend a session…</b> in its card lists your Claude Code and Codex sessions in the repositories ticked for it,
           at most its cap. The client sees them (<code>list_delegations</code>), takes one (<code>attach_session</code>)

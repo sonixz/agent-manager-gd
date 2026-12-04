@@ -5,6 +5,16 @@ Newest first.
 
 ## Unreleased: alpha
 
+### What a session starts with, required and verified (Loop 52)
+- `start_session` (agents and clients) names its launch options as New session does: `remote` (Remote Control),
+  `brain` (the Second Brain's MCP server), `document` (files its journal in the Brain) and the new `loop0` (⌁ MCP's
+  server named loop0). `require` lists those that must really be on: the session starts with each, or is not started
+  at all, and the error says why. Without it, nothing changes.
+- `session_status` says what a launch asked for, what the session really got, the differences, and each connection:
+  verified (the Brain answered its key; it filed an item), unverified (Remote Control and MCP servers: not visible
+  from Agent Manager), failed or off. Never a key. A client reads this for its own sessions only.
+- `my_profile` gives a client its `launch_options`: each option's default and whether it may turn it on.
+
 ### Sessions under control: what they start with, stopping, lending, filing in the Brain (Loop 51)
 - What a session starts with is said out loud. A client from outside has a launch profile in its card: level (at most
   its cap), Second Brain, documenting, Remote Control, and the MCP servers and experts it may give its sessions. A call

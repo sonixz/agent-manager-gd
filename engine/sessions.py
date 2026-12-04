@@ -82,6 +82,10 @@ ORCH_NOTE = (
 
 # Loop 24: permission levels, from the fewest rights to the most. Claude Code and Codex flags of this launch only.
 LEVELS = ["ask", "edits", "auto", "full"]
+# Loop 52: the launch options a start_session may ask for by name, and require (refused rather than lowered).
+# loop0 is the server of ⌁ MCP named loop0 (the name the loop0 expert uses too).
+LAUNCH_OPTIONS = ("remote", "brain", "document", "loop0")
+LOOP0 = "loop0"
 # « config » (Loop 27): Agent Manager passes no level option, so the owner's own Claude Code or Codex settings decide;
 # only for a session the owner starts (an agent's child gets a known level)
 OWNER_LEVELS = LEVELS + ["config"]
@@ -186,6 +190,7 @@ class Sessions:
         self.mcp = McpCatalog(store.path)   # Loop 49a: the owner's MCP servers, ticked session by session
         from .mcp_clients import McpClients
         self.mcp_clients = McpClients(store.path, self.home)   # Loop 50: clients from outside (ChatGPT), each with a level
+        self._brain_seen = (0.0, {}, [], {"connected": False})   # Loop 52: the Brain's keys and proposals, kept 15 s
         self._known = (0.0, set())   # SHA-256 of the owner's secret values, to mask them in what a client reads
         self._tickets: dict[str, tuple[str, float]] = {}  # single-use tickets a session's launcher trades for its secrets
         self._tickets_lock = threading.Lock()
@@ -796,9 +801,11 @@ class Sessions:
                repo: str = "", host: str = "local", remote: bool | None = None, document: bool | None = False,
                level: str = "", model: str = "", role: str = "", access: str = "", extra_dirs: list | None = None,
                os_sandbox: bool = False, secrets: list | None = None, sandbox: str = "", expert: str = "",
-               mcps: list | None = None, first: str = "", client: str = "") -> dict:
+               mcps: list | None = None, first: str = "", client: str = "", require: list | None = None,
+               requested: dict | None = None) -> dict:
         if document is None:   # Loop 51b: not said: a child documents itself when its parent does (opt-out)
             document = bool(parent and (self.store.get(parent) or {}).get("brain_document"))
+        need = set(require or [])
         if parent and mcps:    # Loop 51b: an agent gives its child only MCP servers its own session has
             beyond = [m for m in self._clean_mcps(mcps) if m not in self.mcps_allowed_to(parent)]
             if beyond:
@@ -820,6 +827,13 @@ class Sessions:
             if gone:   # Loop 49c: the expert's MCP servers come with it
                 raise ValueError("add these MCP servers in ⌁ MCP first: " + ", ".join(gone))
             mcps = list(dict.fromkeys(list(mcps or []) + e.get("mcps", [])))
+        if need:   # Loop 52: what is required is checked before anything is made (no worktree, no key, no terminal)
+            if host == "sandbox":
+                raise ValueError("require is checked for sessions on this computer only, not yet on a cloud machine")
+            eff_remote = remote if remote is not None else bool(parent and (self.store.get(parent) or {}).get("remote_control"))
+            refused = self.launch_refusals(need, tool, eff_remote, brain, document, list(mcps or []))
+            if refused:
+                raise ValueError("not started, required but not possible: " + "; ".join(refused))
         if host == "sandbox":
             if parent and not sandbox:   # an agent never makes a machine (a cost): it may add a session to one
                 raise ValueError("an agent may add a session to an existing sandbox (sandbox), never make a new machine")
@@ -871,6 +885,13 @@ class Sessions:
             if document and tool == "claude" and (self.store.get(rec["id"]) or {}).get("brain_client"):
                 self.store.update(rec["id"], brain_document=1)   # Claude Code only: Codex gets no instructions yet
                 self._trust_key(rec["id"])
+        if need & {"brain", "document"} and not (self.store.get(rec["id"]) or {}).get("brain_client"):
+            self.store.delete(rec["id"])   # Loop 52: the Brain gave no key: nothing was started, the worktree goes too
+            if wt:
+                subprocess.run(["git", "-C", base, "worktree", "remove", "--force", wt], capture_output=True, timeout=30)
+            raise ValueError("not started, required but not possible: brain: the Second Brain gave no key (is it running?)")
+        if requested is not None:
+            self.store.update(rec["id"], launch_request=json.dumps({**requested, "require": sorted(need)}, ensure_ascii=False))
         cmd = self.command_for(rec)
         if brief and tool in ("claude", "codex"):
             last = self.store.summaries(cwd=cwd)
@@ -1386,7 +1407,193 @@ class Sessions:
                 "expert": rec.get("expert", ""), "access": self.access_of(rec) if rec else "",
                 "worktree": bool(rec.get("worktree")), "repo": rec.get("repo_id", ""),
                 "parent": rec.get("parent", ""), "client": rec.get("client", ""),
-                "host": "sandbox" if sb else "local"}
+                "host": "sandbox" if sb else "local",
+                "loop0": rec.get("tool") in ("claude", "codex") and LOOP0 in self.mcps_allowed_to(sid)}
+
+    # ---------------------------------------------------------------- Loop 52: launch options asked, applied, verified
+    # Owner, 2026-12-03: every session ChatGPT starts has Remote Control, Loop0, the Second Brain and documenting on;
+    # « vérifier la configuration effective au lancement; ne pas lancer de session non conforme si le standard ne peut
+    # être garanti ». A call names what it requires: the session starts with each really on, or not at all.
+    @staticmethod
+    def parse_launch(a: dict, by: str) -> tuple[dict, list[str]]:
+        """What a start_session asked for (None: not said, the profile or the parent decides) and what it requires.
+        Requiring an option asks for it; requiring one while asking it off is a contradiction."""
+        req = {k: (bool(a[k]) if a.get(k) is not None else None) for k in LAUNCH_OPTIONS}
+        need = a.get("require") or []
+        if isinstance(need, str):
+            need = [need]
+        if not isinstance(need, list) or any(str(x) not in LAUNCH_OPTIONS for x in need):
+            raise ValueError("require: a list among " + ", ".join(LAUNCH_OPTIONS))
+        need = sorted({str(x) for x in need})
+        for k in need:
+            if req[k] is False:
+                raise ValueError(f"{k}: asked off and required at once")
+            req[k] = True
+        if req["document"] and req["brain"] is None:
+            req["brain"] = True   # documenting needs the Brain
+        if req["document"] and req["brain"] is False:
+            raise ValueError("document needs the Second Brain: brain is off")
+        req["mcps"] = [str(m) for m in (a.get("mcps") or [])]
+        req["level"] = str(a.get("level") or "")
+        req["by"] = by
+        req["at"] = time.time()
+        return req, need
+
+    @staticmethod
+    def with_loop0(mcps: list, loop0) -> list:
+        mcps = [str(m) for m in (mcps or [])]
+        return list(dict.fromkeys(mcps + [LOOP0])) if loop0 else mcps
+
+    def launch_refusals(self, need: set, tool: str, remote: bool, brain: bool, document: bool, mcps: list) -> list[str]:
+        """Why each required option could not be on, said before anything is made (empty: all can be)."""
+        out = []
+        if "remote" in need:
+            if tool != "claude":
+                out.append("remote: Remote Control is Claude Code's (not " + tool + ")")
+            elif not remote:
+                out.append("remote: off for this session")
+        if need & {"brain", "document"}:
+            if not brain:
+                out.append("brain: off for this session")
+            elif tool not in ("claude", "codex"):
+                out.append("brain: for Claude Code or Codex only")
+            elif not self.brain:
+                out.append("brain: no Second Brain on this computer")
+            elif not self._brain_snapshot()[0].get("connected"):
+                out.append("brain: the Second Brain is not answering")
+        if "document" in need:
+            if tool != "claude":
+                out.append("document: Claude Code only (Codex gets no instructions yet)")
+            elif not document:
+                out.append("document: off for this session")
+        if LOOP0 in need:
+            if LOOP0 not in self.mcp.names():
+                out.append("loop0: no MCP server named loop0 in ⌁ MCP (the owner adds it)")
+            elif tool not in ("claude", "codex"):
+                out.append("loop0: for Claude Code or Codex only")
+            elif LOOP0 not in list(mcps or []) + self.mcps_everywhere():
+                out.append("loop0: not given to this session")
+        return out
+
+    BRAIN_SEEN_S = 15.0
+
+    def _brain_snapshot(self) -> tuple[dict, dict, list]:
+        """The Brain's state, its keys' activity and its proposals, asked at most every 15 s (session_status may be
+        called in a loop). Nothing secret: counts and times per key."""
+        at, keys, props, st = self._brain_seen
+        if time.monotonic() - at > self.BRAIN_SEEN_S or not at:
+            st = {"connected": False, "reason": "off"}
+            keys, props = {}, []
+            if self.brain:
+                try:
+                    st = self.brain.status()
+                    if st.get("connected"):
+                        keys, props = self.brain.keys_activity(), self.brain.proposals()
+                except Exception as e:   # the Brain away: said, never raised
+                    st = {"connected": False, "reason": str(e)[:120]}
+            self._brain_seen = (time.monotonic(), keys, props, st)
+        return st, keys, props
+
+    def launch_state(self, sid: str) -> dict:
+        """Loop 52: what the launch asked for, what the session really got, and what is known of each connection:
+        verified (seen working), unverified (set up, not seen yet or not visible from here), failed, off. No secret."""
+        rec = self.store.get(sid)
+        if not rec:
+            raise KeyError(sid)
+        applied = self.launch_profile(sid)
+        try:
+            req = json.loads(rec.get("launch_request") or "null")
+        except ValueError:
+            req = None
+        diff = []
+        if req:
+            for k, got in (("remote", applied["remote_control"]), ("brain", applied["brain"]),
+                           ("document", applied["document"]), ("loop0", applied["loop0"])):
+                if req.get(k) is not None and bool(req[k]) != bool(got):
+                    diff.append(f"{k}: asked {'on' if req[k] else 'off'}, {'on' if got else 'off'} now")
+            missing = [m for m in req.get("mcps") or [] if m not in applied["mcps"]]
+            if missing:
+                diff.append("mcps asked and not there now: " + ", ".join(missing))
+            if req.get("level") and req["level"] != applied["level"]:
+                diff.append(f"level: asked {req['level']}, {applied['level']} given")
+        return {"requested": req, "required": (req or {}).get("require", []),
+                "note": "" if req else "started before Loop 52 or by an older path: what its launch asked for was not recorded",
+                "applied": applied, "differences": diff, "connections": self._connections(rec, applied)}
+
+    def _connections(self, rec: dict, applied: dict) -> dict:
+        try:
+            running = self.get(rec["id"])["state"] == "running"
+        except KeyError:
+            running = False
+        out = {}
+        if not applied["remote_control"]:
+            out["remote_control"] = {"state": "off"}
+        else:
+            out["remote_control"] = {"state": "unverified" if running else "not running",
+                                     "detail": f"started with Claude Code's --remote-control « {self.remote_name(rec)} »; "
+                                               "whether claude.ai/code shows it is not visible from Agent Manager"}
+        cid = rec.get("brain_client") or ""
+        if not applied["brain"]:
+            out["second_brain"] = {"state": "off"}
+            out["document"] = {"state": "off"}
+        else:
+            st, keys, props = self._brain_snapshot()
+            if cid and cid not in keys:   # a key made since the last look (a session just started): ask once more
+                self._brain_seen = (0.0, {}, [], {"connected": False})
+                st, keys, props = self._brain_snapshot()
+            k = keys.get(cid)
+            mine = [p for p in props if p.get("client_id") == cid]
+            if not st.get("connected"):
+                out["second_brain"] = {"state": "unverified", "detail": "the Second Brain is not answering now"}
+            elif not k:
+                out["second_brain"] = {"state": "failed", "detail": "its key no longer works"}
+            elif int(k.get("calls", 0) or 0) > 0:
+                out["second_brain"] = {"state": "verified", "calls": int(k["calls"]), "last_seen": _epoch(k.get("last_seen")),
+                                       "detail": "the Brain answered calls made with its key"}
+            else:
+                out["second_brain"] = {"state": "unverified", "calls": 0, "detail": "its key is valid; no call from it yet"}
+            if not applied["document"]:
+                out["document"] = {"state": "off"}
+            elif not st.get("connected") or not k:
+                out["document"] = {"state": out["second_brain"]["state"], "detail": "depends on the Second Brain"}
+            elif mine:
+                out["document"] = {"state": "verified", "proposals": len(mine),
+                                   "applied": sum(p.get("status") == "applied" for p in mine),
+                                   "pending": sum(p.get("status") == "pending" for p in mine),
+                                   "detail": "the Brain received items it proposed"}
+            else:
+                out["document"] = {"state": "unverified", "proposals": 0, "detail": "asked to document itself; nothing proposed yet"}
+        servers = {}
+        for m in applied["mcps"]:
+            try:
+                srv = self.mcp.get(m)
+            except KeyError:
+                servers[m] = {"state": "failed", "detail": "no longer in ⌁ MCP"}
+                continue
+            lt = srv.get("last_test") or {}
+            servers[m] = {"state": "unverified", "everywhere": bool(srv.get("everywhere")),
+                          "detail": "in its MCP configuration; whether the agent connected is not visible from Agent Manager",
+                          "last_test": {"ok": bool(lt.get("ok")), "at": lt.get("at", 0)} if lt else None}
+        out["mcps"] = servers
+        out["loop0"] = servers.get(LOOP0, {"state": "off"})
+        return out
+
+    def client_launch_options(self, client: dict) -> dict:
+        """Loop 52: the launch options a client may ask for, their default (its profile) and whether it may turn
+        each on: what my_profile says, so ChatGPT can ask and require without guessing."""
+        p = client.get("profile") or {}
+        every = self.mcps_everywhere()
+        catalogue = self.mcp.names()
+        allowed = list(dict.fromkeys(list(p.get("mcps") or []) + every))
+        return {"remote": {"default": bool(p.get("remote")), "may_turn_on": bool(p.get("remote")), "tools": ["claude"]},
+                "brain": {"default": bool(p.get("brain", True)), "may_turn_on": bool(p.get("brain", True)), "tools": ["claude", "codex"],
+                          "running": bool(self.brain) and bool(self._brain_snapshot()[0].get("connected"))},
+                "document": {"default": bool(p.get("document")), "may_turn_on": bool(p.get("brain", True)), "tools": ["claude"],
+                             "needs": "brain"},
+                "loop0": {"default": LOOP0 in every, "may_turn_on": LOOP0 in allowed and LOOP0 in catalogue,
+                          "in_catalogue": LOOP0 in catalogue, "tools": ["claude", "codex"]},
+                "mcps": {"default": [m for m in every if m in catalogue], "may_add": [m for m in allowed if m in catalogue]},
+                "require": "a list among remote, brain, document, loop0: the session starts with each really on, or is not started"}
 
     def check_client_profile(self, prof: dict) -> None:
         """A client's profile set by the owner: its MCP servers exist, its experts exist and need no secret (a client
@@ -1469,7 +1676,9 @@ class Sessions:
         if not repo or repo not in client["repos"]:
             raise PermissionError("a repository ticked for this client is needed (list_repos)")
         p = client.get("profile") or {}
-        notes = []
+        requested, need = self.parse_launch(a, "client:" + client["id"])   # Loop 52
+        a = {**a, **{k: requested[k] for k in LAUNCH_OPTIONS if requested[k] is not None}}
+        notes, lowered = [], {}
         level = str(a.get("level") or p.get("level") or client["cap"])
         if level not in LEVELS or level_rank(level) > level_rank(client["cap"]):
             notes.append(f"level « {level} » asked: « {client['cap']} » given (your cap)")
@@ -1477,17 +1686,22 @@ class Sessions:
         brain = bool(p.get("brain", True)) and bool(a.get("brain", True))
         if a.get("brain") and not p.get("brain", True):
             notes.append("brain: not on for this client (the owner turns it on in its card)")
+            lowered["brain"] = lowered["document"] = notes[-1]
         document = bool(a["document"]) if "document" in a else bool(p.get("document", False))
         if document and not brain:
             notes.append("document: needs the Second Brain, off for this session")
+            lowered.setdefault("document", notes[-1])
             document = False
         remote = bool(p.get("remote", False)) and bool(a.get("remote", True))
         if a.get("remote") and not p.get("remote", False):
             notes.append("remote: Remote Control is not on for this client (the owner turns it on in its card)")
+            lowered["remote"] = notes[-1]
         if remote and tool != "claude":
             remote = False
-        mcps = [str(m) for m in (a.get("mcps") or [])]
-        beyond = [m for m in mcps if m not in p.get("mcps", [])]
+        mcps = self.with_loop0(a.get("mcps"), a.get("loop0"))
+        if a.get("loop0") is False and LOOP0 in self.mcps_everywhere():
+            notes.append("loop0: given to every session (the owner's choice in ⌁ MCP): it stays")
+        beyond = [m for m in mcps if m not in p.get("mcps", []) and m not in self.mcps_everywhere()]
         if beyond:
             raise PermissionError("MCP servers not ticked for this client: " + ", ".join(beyond) + " (my_profile lists yours)")
         expert = str(a.get("expert") or "")
@@ -1499,15 +1713,19 @@ class Sessions:
                     raise PermissionError(f"the expert {expert} needs secrets: only the owner launches it")
             except KeyError:
                 raise ValueError(f"no expert named {expert}") from None
+        refused = [lowered[k] for k in need if k in lowered]
+        if refused:
+            raise PermissionError("not started, required but not allowed: " + "; ".join(dict.fromkeys(refused)))
         first = self.client_text(a["prompt"]) if str(a.get("prompt") or "").strip() else ""
         rec = self.create(str(a.get("name") or "")[:60], tool, "", grp=str(a.get("group") or client["name"])[:40],
                           repo=repo, worktree=bool(a.get("worktree", False)), level=level, brain=brain, remote=remote,
                           model=str(a.get("model") or ""), document=document, first=first, mcps=mcps, expert=expert,
-                          client=client["id"])
+                          client=client["id"], require=need, requested=requested)
         self.store.update(rec["id"], client=client["id"], level=level)
         if document and brain and not (self.store.get(rec["id"]) or {}).get("brain_client"):
             notes.append("document: the Second Brain is not running, so the session does not document itself")
-        return {**self.client_view(self.get(rec["id"])), "profile": self.launch_profile(rec["id"]), "notes": notes}
+        return {**self.client_view(self.get(rec["id"])), "profile": self.launch_profile(rec["id"]), "notes": notes,
+                "launch": self.launch_state(rec["id"])}
 
     def client_owns(self, client: dict, sid: str) -> dict:
         """Where a client may write: a session it started, or one the owner lent it that it has taken (Loop 51c),
