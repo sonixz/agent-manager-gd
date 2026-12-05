@@ -79,6 +79,20 @@ keys, provisioning records. What a client asked while the engine was down was re
 - `second_brain: unverified` with `calls: 0`: the key is valid and the session has not used it yet.
 - `document: unverified`: nothing proposed yet; it becomes `verified` once the Brain received an item it proposed.
 
+## A new session « asks to trust its folder »
+
+Claude Code asks « Yes, I trust this folder » the first time it starts in a repository it does not trust, and does
+nothing until it is answered. Agent Manager shows that session as « asks to trust its folder » (`awaiting_trust` in
+`list_sessions` and `session_status` › `launch.workspace_trust`), never as working.
+
+- Answer it once: **Trust this folder** in the app (it checks that the question names this session's folder), or in
+  the session's terminal choose « Yes, I trust this folder » (Enter alone answers « No, exit »).
+- So that it never asks for a repository: Repos › Claude Code's trust, tick it (and « repositories provisioned for a
+  client too » for new projects made by a client). Worktrees and subfolders follow their repository.
+- Ticked and it still asks: `GET /sessions/<id>/trust` (or the audit log `audit/workspace-trust.jsonl` in the engine's
+  data folder) says why: `not_covered` (not ticked, or not in a connected repository), `refused` with the reason (a
+  link on the path, not the main checkout, Claude Code's file missing or unreadable, the folder changed meanwhile).
+
 ## Remote Control
 
 Agent Manager starts Claude Code with `--remote-control` and the name *Group · Session*. Whether claude.ai/code or the

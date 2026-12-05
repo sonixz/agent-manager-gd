@@ -49,7 +49,7 @@ tools are listed for every « Drives » client; the engine refuses them until yo
 | `start_session` | Drives | **`name`**, **`repo`**, `tool` (claude, codex), `prompt`, `worktree`, `level` (ask, edits, auto), `model`, `group`, `remote`, `brain`, `document`, `loop0`, `mcps`, `expert`, `require` | a Claude Code or Codex session of its own (never a shell), at most its cap, within its profile |
 | `stop_session` | Drives | **`id`**, `mode` (stop, interrupt), `reason`, `descendants` (refuse, cascade) | its own sessions and theirs; nothing is deleted |
 | `send_to_session` | Drives | **`id`**, **`text`** | its own sessions and those it holds on loan; words only: no slash command, no line starting with `!`, at most 8000 characters |
-| `wait_for_session` | Drives | **`id`**, `timeout_s` (5–600, 240 by default) | until the session stops working, then its state and screen (masked) |
+| `wait_for_session` | Drives | **`id`**, `timeout_s` (5–600, 240 by default) | until the session stops working, then its state and screen (masked); a session that waits for Claude Code's trust question (`awaiting_trust`, Loop 55) is handed back at once: only the owner answers it |
 | `list_delegations` | Drives | — | the sessions you lent it |
 | `attach_session` | Drives | **`id`** | takes a lent session: same terminal, conversation and level; its parent agent waits |
 | `detach_session` | Drives | **`id`** | gives it back (it stays lent) |

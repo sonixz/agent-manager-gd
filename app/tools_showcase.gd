@@ -1017,6 +1017,32 @@ func _run() -> void:
 			await wait(4.0)
 			await main.refresh()
 			await shot("agents")
+		"trust":  # Loop 55: a session that waits for Claude Code's trust question, and the owner's policy in Repos
+			var ids := {}
+			for p in ["acme-store", "orbit-api"]:
+				var r: Dictionary = await main.engine.call_api("POST", "/repos", {"url": "git@github.com:acme/%s.git" % p, "local_path": code.path_join(p)})
+				await main.engine.call_api("POST", "/repos/%s/check" % r["id"], {})
+				ids[p] = str(r["id"])
+			var pol: Dictionary = await main.engine.call_api("POST", "/workspace-trust", {"repos": [ids["acme-store"]], "provisioned": true})
+			report.append("trust: policy %s" % JSON.stringify(pol))
+			await main.engine.call_api("POST", "/groups", {"name": "Orbit API"})
+			var asks: Dictionary = await main.engine.call_api("POST", "/sessions", {"name": "First session", "tool": "claude", "repo": ids["orbit-api"], "group": "Orbit API", "brain": false})
+			_map(str(asks["id"]), "trust-question")
+			await wait(3.0)
+			await main.refresh()
+			var seen: Dictionary = await main.engine.call_api("GET", "/sessions/%s" % asks["id"])
+			var tr: Dictionary = await main.engine.call_api("GET", "/sessions/%s/trust" % asks["id"])
+			report.append("trust: activity « %s » · %s | launch %s" % [seen.get("activity", ""), seen.get("message", ""), JSON.stringify(tr.get("launch", {}))])
+			main.set_view("focus")
+			main.select(str(asks["id"]))
+			await wait(6.0)
+			await main.refresh()
+			await wait(1.0)
+			await shot("trust-asks")
+			main.set_view("repos")
+			await main._load_github()
+			await wait(2.5)
+			await shot("trust-repos")
 		"repos":  # the Repos page as lines (2026-11-12): GitHub and Azure DevOps side by side, what needs a hand first and unfolded, the slow facts read aside, the form that says what an address will be
 			var remotes := OS.get_environment("SHOWCASE_REMOTES")
 			OS.execute("git", ["clone", "-q", "--bare", remotes.path_join("acme-store.git"), remotes.path_join("client-portal")])  # the stand-in ssh serves the fictional Azure DevOps repository from it

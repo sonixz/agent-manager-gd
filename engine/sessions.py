@@ -185,6 +185,8 @@ class Sessions:
         self.github = GitHub()   # Loop 42: the owner's own gh, under Repos; its token is never read
         from .provision import Provisioner
         self.provisioner = Provisioner(self)   # Loop 53: new repositories for clients, in the owner's roots
+        from .workspace_trust import WorkspaceTrust
+        self.trust = WorkspaceTrust(self)   # Loop 55: Claude Code's trust, for the repositories the owner ticks
         self.keys_store = Keys(self.home)
         from .vault import Vault
         self.vault = Vault(self.home, self.keys_store)   # named secrets, given session by session (Loop 39)
@@ -909,6 +911,7 @@ class Sessions:
             cmd = cmd[:-1] if (cmd and cmd[-1].startswith("Context from earlier sessions")) else cmd
             if not (tool == "claude" and first.startswith("/")):
                 cmd = cmd + [first]
+        self.trust.prepare(rec["id"], cwd, repo, tool)   # Loop 55: before its terminal starts; never raises
         try:
             self.tmux.new_session(self.tmux_name(rec["id"]), cwd, self.with_secrets(rec["id"], cmd),
                                   env=self.session_env(rec["id"]), width=width, height=height)
@@ -1150,6 +1153,39 @@ class Sessions:
         except Exception:
             return ""
 
+    def _trust_question(self, rec: dict) -> str:
+        """The folder named by Claude Code's trust question on this session's screen, or ""."""
+        from .workspace_trust import prompt_folder
+        return prompt_folder(self._screen(rec))
+
+    def trust_state(self, sid: str) -> dict:
+        """Loop 55: what was decided at its launch (pre_trusted, trusted, not_covered, refused) and what is seen now
+        (asking: its question is on the screen). No secret: a path and a reason."""
+        rec = self.store.get(sid)
+        if not rec:
+            raise KeyError(sid)
+        launch = self.trust.last.get(sid) or next(iter(reversed(self.trust.history(sid, 5))), None)
+        out = {"launch": {k: v for k, v in (launch or {}).items() if k in ("state", "repo", "path", "detail", "notes", "time")} or None}
+        if rec["tool"] != "claude":
+            out["state"] = "not_applicable"
+            return out
+        d = self.get(sid)
+        out["state"] = ("awaiting_trust" if d["activity"] == "awaiting_trust" else
+                        "past" if d["state"] == "running" and d["activity"] != "starting" else
+                        "starting" if d["state"] == "running" else "not_running")
+        if out["state"] == "awaiting_trust":
+            out["detail"] = d["message"]
+        return out
+
+    def approve_trust(self, sid: str) -> dict:
+        """Loop 55: the owner's explicit answer to Claude Code's trust question, from the app (the engine's token)."""
+        d = self.get(sid)
+        if d["tool"] != "claude" or d["state"] != "running" or self._in_sandbox(d):
+            raise ValueError("only a Claude Code session running on this computer asks this")
+        name = self.tmux_name(sid)
+        return self.trust.approve(sid, lambda: self.tmux.run("capture-pane", "-p", "-J", "-t", name),
+                                  lambda k: self.tmux.run("send-keys", "-t", name, k), d["cwd"])
+
     def activity(self, rec: dict, t, hs: dict) -> tuple[str, str]:
         """working | approval | waiting | done | idle, from the hooks first, the terminal second."""
         now = time.time()
@@ -1164,6 +1200,14 @@ class Sessions:
             if APPROVAL_HINTS.search(tail):
                 return "approval", "in a cloud sandbox"
             return "idle", "in a cloud sandbox"
+        if rec["tool"] == "claude" and t and "prompt_mono" not in hs and hs.get("state", "") in ("", "idle"):
+            # Loop 55: before its first prompt, Claude Code may still be asking whether to trust its folder. Then it
+            # does nothing at all: « awaiting_trust », never « working » (a session blocked there looked active).
+            folder = self._trust_question(rec)
+            if folder:
+                return "awaiting_trust", f"Claude Code asks whether to trust {folder}: answer in its terminal, or Approve in the app"
+            if not hs.get("state"):   # no hook yet: working only if Claude Code itself shows it
+                return ("working", "") if CLAUDE_BUSY.search(self._screen(rec)) else ("starting", "")
         if rec["tool"] == "claude" and hs.get("state"):
             st, since, message = hs["state"], float(hs.get("time", 0) or 0), str(hs.get("message", ""))
             if st in ("approval", "waiting"):
@@ -1518,7 +1562,11 @@ class Sessions:
                 diff.append("mcps asked and not there now: " + ", ".join(missing))
             if req.get("level") and req["level"] != applied["level"]:
                 diff.append(f"level: asked {req['level']}, {applied['level']} given")
-        return {"requested": req, "required": (req or {}).get("require", []),
+        try:
+            trust = self.trust_state(sid)   # Loop 55: Claude Code's trust question, never hidden behind « working »
+        except Exception:
+            trust = {"state": "unknown"}
+        return {"workspace_trust": trust, "requested": req, "required": (req or {}).get("require", []),
                 "note": "" if req else "started before Loop 52 or by an older path: what its launch asked for was not recorded",
                 "applied": applied, "differences": diff, "connections": self._connections(rec, applied)}
 
@@ -1822,8 +1870,12 @@ class Sessions:
         return self.tmux.capture(self.tmux_name(sid), lines)
 
     def send(self, sid: str, text: str, enter: bool = True) -> None:
-        if self.get(sid)["state"] != "running":
+        d = self.get(sid)
+        if d["state"] != "running":
             raise ValueError("the session is not running")
+        if d["activity"] == "awaiting_trust":   # Loop 55: Enter would answer « No, exit » and end it
+            raise ValueError("Claude Code asks whether to trust this session's folder: the owner answers that first "
+                             "(Trust this folder in the app); nothing was typed")
         self.tmux.send_text(self.tmux_name(sid), text, enter)
         self._answered[sid] = (time.time(), time.monotonic())
         self._questions.pop(sid, None)
@@ -1875,6 +1927,7 @@ class Sessions:
         except OSError:
             pass
         cmd = self.with_secrets(sid, cmd)
+        self.trust.prepare(sid, d["cwd"], d.get("repo_id") or "", d["tool"])
         if d["state"] == "missing":
             self.tmux.new_session(d["tmux"], d["cwd"], cmd, env=self.session_env(sid))
         else:
@@ -2402,6 +2455,7 @@ class Sessions:
             d = {**d, "cwd": there[1]}
         else:
             cmd = self.with_secrets(d["id"], cmd)
+            self.trust.prepare(d["id"], d["cwd"], d.get("repo_id") or "", d["tool"])
         if d["state"] in ("missing", "archived") or d["tmux"] not in self.tmux.sessions():
             self.tmux.new_session(d["tmux"], d["cwd"], cmd, env=self.session_env(d["id"]))
         else:
@@ -2461,6 +2515,7 @@ class Sessions:
         src = self.store.get(sid) or {}
         if src.get("secrets", "[]") != "[]":   # the owner forks it: the fork keeps the secrets it was given
             self.store.update(rec["id"], secrets=src["secrets"])
+        self.trust.prepare(rec["id"], rec["cwd"], src.get("repo_id") or "", d["tool"])
         self.tmux.new_session(self.tmux_name(rec["id"]), rec["cwd"], self.with_secrets(rec["id"], self.command_for(rec, "fork", conv)),
                               env=self.session_env(rec["id"]))
         return self.get(rec["id"])

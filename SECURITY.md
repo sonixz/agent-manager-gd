@@ -33,6 +33,21 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
   only to the sessions launched as it, and an agent launching an expert (MCP) gets only the expert's secrets it holds
   already: never more. Skills reach Claude Code as a plugin of that session; for Codex they are
   linked into its own worktree and kept out of git.
+- **Claude Code's workspace trust** (Loop 55): off by default. Only for the connected repositories you tick in Repos ›
+  Claude Code's trust (and, if you say so, those provisioned for a client), Agent Manager sets
+  `projects["<repository root>"].hasTrustDialogAccepted` in Claude Code's own `~/.claude.json` before a Claude Code
+  session starts there: the method Claude Code's documentation gives for trusting a folder by hand. Before writing,
+  the repository's main checkout is checked: an absolute path with no link at any level, its own `.git` folder (not
+  a worktree, not a subfolder), owned by your user, not your home or a root, not writable by other users (on a
+  Windows drive seen from WSL the mode bits mean nothing: Windows' own rights apply and are not checked). The file is
+  changed one key at a time: read, written beside it, replaced at once, read back; if Claude Code wrote it meanwhile
+  the change is made again on its new content; an unreadable file is never written. The folder is checked again
+  after the write (same device and inode): if it changed, the key is put back as it was and the session asks as
+  before. Trusting a repository means its `.claude/settings.json`, hooks and `.mcp.json` servers load without that
+  question: tick only repositories whose content you trust. A session that still asks is shown as « asks to trust
+  its folder », never as working; the app's « Trust this folder » answers only when the screen names that session's
+  folder. No MCP tool sets the policy or answers the question: only the app (the engine's token). Every decision is
+  in `audit/workspace-trust.jsonl` (paths, ids, results; no secret). `--dangerously-skip-permissions` is never used.
 - **GitHub's CLI**: Agent Manager runs your own `gh`, with your login, to read its state (`gh auth status`, which
   masks the token), add a repository's deploy key and create a repository (private unless you choose public). It
   never reads gh's token, never passes one to gh (a `GH_TOKEN` in its environment is removed), and never changes an

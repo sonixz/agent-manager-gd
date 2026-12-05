@@ -391,6 +391,11 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(200, {"keys": sessions.brain_keys()})
                 if len(parts) == 4 and parts[:2] == ["brain", "keys"] and parts[3] == "revoke" and method == "POST":
                     return self._reply(200, sessions.revoke_brain_key(parts[2], bool(self._body().get("confirmed", False))))
+                if parts == ["workspace-trust"] and method == "GET":   # Loop 55: the owner's policy, off by default
+                    return self._reply(200, {**sessions.trust.policy(), "audit": sessions.trust.history("", 30),
+                                             "config": sessions.trust.config.path})
+                if parts == ["workspace-trust"] and method == "POST":
+                    return self._reply(200, sessions.trust.set_policy(self._body()))
                 if parts == ["brain", "trust"] and method == "GET":   # Loop 51d: the owner's choice, off by default
                     return self._reply(200, sessions.brain_trust())
                 if parts == ["brain", "trust"] and method == "POST":
@@ -520,6 +525,10 @@ def make_handler(sessions: Sessions, token: str):
                         return self._reply(200, sessions.get(sid))
                     if method == "GET" and action == "attach":
                         return self._reply(200, {"command": sessions.attach_command(sid)})
+                    if method == "POST" and action == "trust":   # Loop 55: the owner answers Claude Code's trust question
+                        return self._reply(200, sessions.approve_trust(sid))
+                    if method == "GET" and action == "trust":
+                        return self._reply(200, {**sessions.trust_state(sid), "audit": sessions.trust.history(sid, 20)})
                     if method == "GET" and action == "launch":   # Loop 52: asked, applied, verified
                         return self._reply(200, sessions.launch_state(sid))
                     if method == "GET" and action == "preview":

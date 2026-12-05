@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "agent-manager-gd",
+  "loopId": "loop-055",
+  "summary": "Claude Code's workspace trust question, after the 2026-12-05 incident (session c005fe48 blocked on « Yes, I trust this folder » and shown as active). Auto-trust works, through the method Claude Code's documentation gives (projects[\"<repository root>\"].hasTrustDialogAccepted in ~/.claude.json), only for the connected repositories the owner ticks (off by default) and optionally those provisioned for a client: verified for real with Claude Code 2.1.337 on disposable local repositories (a ticked repository and its worktree start with no question). Everywhere else a session blocked on the question is « awaiting_trust », never « working », and the owner answers with « Trust this folder », which acts only when the screen names that session's folder. Never --dangerously-skip-permissions. Developed on a branch; main untouched; nothing created on GitHub.",
+  "delivered": [
+    "engine/workspace_trust.py: owner policy (repos ticked one by one, provisioned on/off; no blanket option), root checks (absolute canonical path, no link at any level, .git is a folder = main checkout, owned by the user, not home or a root, not writable by others except on a Windows drive where mode bits mean nothing), one-key write of Claude Code's file (mkdir lock, read, temp file beside it, replace only if the file did not change since read, otherwise again; never creates or writes an unreadable file; read back), inode/device re-check after the write with the key put back if the folder changed, audit log audit/workspace-trust.jsonl, screen reading of the question, the owner's explicit answer (selects « Yes, I trust this folder » only after reading the folder on the screen).",
+    "engine/sessions.py: pre-trust before every Claude Code launch path (create, restart, resume, fork); activity « awaiting_trust » when the question is on the screen and « starting » when no hook has reported yet (working only if Claude Code shows « esc to interrupt »), instead of the old fallback that took the running terminal for work; trust_state and launch_state.workspace_trust; send refused while the question is asked (Enter would answer « No, exit »); approve_trust.",
+    "engine/api.py: GET/POST /workspace-trust (the owner's policy and its audit), GET/POST /sessions/<id>/trust (state and audit; the owner's answer). Engine token only; no MCP tool sets the policy or answers the question.",
+    "engine/mcp_agents.py: wait_for_session (agents and clients) hands back a session in awaiting_trust. engine/provision.py: the give step adds a provisioned repository to the policy only when the owner's policy says so.",
+    "App: « asks to trust its folder » in the list, the header and « They wait for you » with a « Trust this folder » button; Repos › Claude Code's trust band (a checkbox per connected repository, « repositories provisioned for a client too », confirmation when widening). Showcase step « trust » and its scene; screenshots of the real app on the private virtual display in docs/loops/loop-055/.",
+    "Tests: tests/python/test_loop55.py (20 tests, stand-in Claude Code that behaves as 2.1.337 was seen to); tests/python/__init__.py points every test at a Claude Code configuration that does not exist, so no test can reach the owner's ~/.claude.json.",
+    "Docs: CHANGELOG, SECURITY.md (what is trusted, how, what it means), docs/MCP.md (wait_for_session), docs/TROUBLESHOOTING.md (« A new session asks to trust its folder »), docs/E2E-VALIDATION.md (E2E-18, E2E-19 with the real result), website: Loop 55 card and a Docs section (text only: the site is at its 10 MB limit)."
+  ],
+  "changedFiles": [
+    "engine/workspace_trust.py",
+    "engine/sessions.py",
+    "engine/api.py",
+    "engine/mcp_agents.py",
+    "engine/provision.py",
+    "app/scripts/main.gd",
+    "app/scripts/session_card.gd",
+    "app/tools_showcase.gd",
+    "tools/showcase/scenes/trust-question@174x50.ans",
+    "tools/showcase/scenes/trust-question@85x22.ans",
+    "tests/python/__init__.py",
+    "tests/python/test_loop55.py",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "docs/MCP.md",
+    "docs/TROUBLESHOOTING.md",
+    "docs/E2E-VALIDATION.md",
+    "docs/loops/loop-055-mission.md",
+    "docs/loops/loop-055-report.json",
+    "docs/loops/loop-055/trust-asks.webp",
+    "docs/loops/loop-055/trust-repos.webp",
+    "public/index.html",
+    "public/docs.html"
+  ],
+  "decisions": [
+    "Mechanism: the projects[\"<repository root>\"].hasTrustDialogAccepted key, which Claude Code's documentation (code.claude.com/docs/en/permissions, « What runs before you trust a folder ») gives as the way to trust a folder by hand; no CLI flag trusts a folder for an interactive session (claude --help 2.1.337; -p skips the question but is not interactive) (proposed; the only documented, non-interactive method)",
+    "Scope of the trust: the repository's main checkout only; worktrees and subfolders follow it, as Claude Code does (verified: no question in either) (proposed)",
+    "Default: off; per-repository ticks plus an optional « provisioned too »; no « all » option (proposed; the owner's brief: no blanket bypass)",
+    "Fallback: never press Enter blindly (Claude Code 2.1.337's default is « No, exit »): detect the question, show awaiting_trust, the owner answers through the app after the folder is read on the screen (proposed)",
+    "The website keeps text only for Loop 55: it was at 10,232 KB of 10,240; screenshots live with the report in docs/loops/loop-055/ (assumed)",
+    "A Claude Code session with no hook report yet is « starting » (working only when Claude Code shows « esc to interrupt »): the old fallback « working » is what hid the incident (proposed)"
+  ],
+  "tests": [
+    {
+      "command": "python3 -m unittest tests.python.test_loop55",
+      "result": "passed",
+      "notes": "20 tests: root checks (links at the folder and above, subfolder, worktree, plain folder, dots, home, root, world-writable), one-key writes (other keys and mode kept, concurrent write by « Claude Code » not lost, missing or broken file never written), policy (off by default, unknown repository refused, disconnected drops out, provisioned only if allowed, API 401 without the token), launches end to end in a private tmux (awaiting_trust never working, send refused, approve then started and the trust written by the stand-in itself, ticked starts without a question, second launch writes nothing, worktree uses the main checkout, other repository not trusted, swapped folder reverted, link refused, approve refuses another folder, Codex left alone, approve through the API), the screen as 2.1.337 shows it"
+    },
+    {
+      "command": "python3 -m unittest discover -s tests/python -t .",
+      "result": "passed",
+      "notes": "Ran 314 tests in 278.4 s, OK (skipped=1), on the final code in this worktree (294 before this loop: +20 from test_loop55); runs before the last edits were also green"
+    },
+    {
+      "command": "Real end-to-end: the real Claude Code 2.1.337 and the owner's real ~/.claude.json, an engine of its own (temporary data folder, private tmux socket), two disposable local repositories in the session's scratchpad (script kept outside the repository)",
+      "result": "passed",
+      "notes": "run twice (the second after the last change of engine behaviour; only an exception guard was added after it): ticked repository → launch pre_trusted, Claude Code started with no question, activity idle; a worktree session of it → no question (launch trusted); unticked repository → awaiting_trust with its folder in the message, launch_state.workspace_trust awaiting_trust, nothing written by the engine; Approve → Claude Code started, activity idle, and Claude Code itself recorded the trust. Sessions started without Remote Control and without the Second Brain (no claude.ai session, no Brain key made for a throw-away check)."
+    },
+    {
+      "command": "Probe of Claude Code 2.1.337 in a private tmux: an untrusted repository, a worktree and a subfolder, then the same after trusting the repository's root",
+      "result": "passed",
+      "notes": "the question names the folder, « ❯ No, exit » is selected by default; once the root is trusted the worktree and the subfolder start with no question"
+    },
+    {
+      "command": "godot --headless --path app --check-only --script res://scripts/main.gd (and session_card.gd), after --import",
+      "result": "passed",
+      "notes": "no parse error in the scripts; only the terminal extension's library is missing in a fresh worktree (copied from the main checkout's build for the screenshots)"
+    },
+    {
+      "command": "SHOW_OUT=<scratchpad> tools/showcase.sh trust (the real app on the private virtual display, fictional workspace)",
+      "result": "passed",
+      "notes": "looked at: the session list says « asks to trust its folder », « They wait for you » shows « Trust this folder », the terminal shows the question; Repos shows Claude Code's trust with acme-store ticked and provisioned on. The question's screen there is a scene written from 2.1.337's text, not a recording"
+    },
+    {
+      "command": "tools/site.sh --check",
+      "result": "passed",
+      "notes": "links, images, nothing personal; weight 10228 KB (< 10240) with text only for Loop 55"
+    },
+    {
+      "command": "The « Trust this folder » button clicked in the app window",
+      "result": "not_run",
+      "notes": "the same call (POST /sessions/<id>/trust) was run against the real Claude Code and through the API in tests; the click itself was not driven in the window"
+    },
+    {
+      "command": "A session started by ChatGPT in a repository it provisions, with the policy « provisioned too » (E2E-19 for real) and with Remote Control, Second Brain, documentation and loop0 required",
+      "result": "not_run",
+      "notes": "needs a real GitHub repository and the owner's OK; nothing was created on GitHub in this loop"
+    }
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "The owner confirms the proposed decisions (mechanism, default off, per-repository ticks) and ticks repositories in Repos › Claude Code's trust after this branch is merged and the engine restarted.",
+    "E2E-18 and E2E-19 on a repository provisioned by ChatGPT, with the four launch options required, then the session's Remote Control checked on claude.ai.",
+    "Click « Trust this folder » in the app window once on a real blocked session.",
+    "Merge into main and push through the push-main workflow, with the owner's OK."
+  ],
+  "recommendedNextSteps": [
+    "Watch Claude Code's releases for a supported trust setting or flag; switch to it if one appears (the key is documented as a manual method only).",
+    "Codex's own trust question (its config.toml) the same way, if it bites.",
+    "Optionally remove the five scratch paths this loop's real checks added to ~/.claude.json (they point at the session's scratchpad)."
+  ],
+  "reportedAt": "2026-12-05",
+  "submittedBy": "Claude Code session 921b1bb9 (Agent Manager GD — Loop 55 Trusted Workspace), branch am/agent-manager-gd-loop-55-trusted-workspa",
+  "cost": {
+    "durationSeconds": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "usd": null
+  }
+}

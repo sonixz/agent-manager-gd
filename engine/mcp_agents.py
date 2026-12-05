@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 
 PROTOCOL = "2025-06-18"
-DONE = {"done", "waiting", "approval", "idle", "exited", "missing", "archived"}
+DONE = {"done", "waiting", "approval", "awaiting_trust", "idle", "exited", "missing", "archived"}   # Loop 55: awaiting_trust needs the owner
 
 TOOLS = [
     {"name": "list_sessions", "description": "Every session in Agent Manager GD: id, name, tool, group, folder, what it is doing.",

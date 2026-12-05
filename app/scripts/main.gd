@@ -254,6 +254,8 @@ func activity_of(s: Dictionary) -> Array:
 	match a:
 		"working": return [AmTheme.col("INFO"), "working"]
 		"approval": return [approval_color(), "waits for your OK"]
+		"awaiting_trust": return [approval_color(), "asks to trust its folder"]
+		"starting": return [AmTheme.col("FAINT"), "starting"]
 		"waiting": return [AmTheme.col("WARN"), "asks you something"]
 		"done": return [AmTheme.col("MINT") if not AmTheme.is_light() else AmTheme.col("FOREST_LIGHT"), "done"]
 		"idle": return [AmTheme.col("FAINT"), "ready"]
@@ -1703,7 +1705,7 @@ func _watch_transitions() -> Array:
 			changed.append(id)
 			if act == "done" and before == "working" and sound_on:
 				_blip(false)   # finished: an even quieter, lower tick
-			if act in ["approval", "waiting"] and str(notified.get(id, "")) != str(x.get("since", "")):
+			if act in ["approval", "waiting", "awaiting_trust"] and str(notified.get(id, "")) != str(x.get("since", "")):
 				notified[id] = str(x.get("since", ""))
 				_toast("%s %s" % [x["name"], activity_of(x)[1]])
 				if not get_window().has_focus():
@@ -1711,7 +1713,7 @@ func _watch_transitions() -> Array:
 				if sound_on:
 					_blip(true)
 		last_activity[id] = act
-	var n := sessions.filter(func(y): return str(y.get("activity", "")) in ["approval", "waiting"]).size()
+	var n := sessions.filter(func(y): return str(y.get("activity", "")) in ["approval", "waiting", "awaiting_trust"]).size()
 	get_window().title = ("(%d) " % n if n > 0 else "") + "Agent Manager GD"
 	return changed
 
@@ -1789,7 +1791,7 @@ func _session(id: String) -> Dictionary:
 ## them, and a refresh redraws the rows whose session changed. Everything is rebuilt only when the rows themselves
 ## change (a session added, removed, moved, a group folded).
 func _render_list() -> void:
-	var asking := func(x): return str(x.get("activity", "")) in ["approval", "waiting"]
+	var asking := func(x): return str(x.get("activity", "")) in ["approval", "waiting", "awaiting_trust"]
 	var qs := JSON.stringify(sessions.filter(asking)) + JSON.stringify(dismissed) + AmTheme.current + density
 	if qs != queue_sig:
 		queue_sig = qs
@@ -1910,7 +1912,7 @@ func _group_header(g: Dictionary) -> Button:
 	b.flat = true
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var n := (g["sessions"] as Array).size()
-	var waiting := (g["sessions"] as Array).filter(func(x): return str(x.get("activity", "")) in ["approval", "waiting"]).size()
+	var waiting := (g["sessions"] as Array).filter(func(x): return str(x.get("activity", "")) in ["approval", "waiting", "awaiting_trust"]).size()
 	b.text = "%s  %s   %d%s" % ["▸" if bool(g["folded"]) else "▾", gname.to_upper(), n, ("  · %d waiting" % waiting) if waiting else ""]
 	b.add_theme_color_override("font_color", AmTheme.col("MINT") if not AmTheme.is_light() else AmTheme.col("FOREST_LIGHT"))
 	b.add_theme_color_override("font_hover_color", AmTheme.col("TEXT"))
@@ -1945,7 +1947,7 @@ func _group_header(g: Dictionary) -> Button:
 func _render_queue() -> void:
 	for c in queue_box.get_children():
 		c.queue_free()
-	var all_waiting := sessions.filter(func(x): return str(x.get("activity", "")) in ["approval", "waiting"])
+	var all_waiting := sessions.filter(func(x): return str(x.get("activity", "")) in ["approval", "waiting", "awaiting_trust"])
 	var waiting := all_waiting.filter(func(x): return str(dismissed.get(str(x["id"]), "-")) != str(x.get("since", "")))
 	var hidden := all_waiting.size() - waiting.size()
 	if waiting.is_empty() and hidden == 0:
@@ -2004,6 +2006,8 @@ func _render_queue() -> void:
 			if x.get("machine_request") is Dictionary:   # Loop 46: a cloud machine asked for: the owner decides here
 				for b in _machine_request_buttons(x):
 					row.add_child(b)
+			elif str(x["activity"]) == "awaiting_trust":   # Loop 55: Claude Code asks to trust its folder; the owner answers
+				row.add_child(_small("Trust this folder", func() -> void: _trust(id, card, x["name"]), (msg + "\n" if msg != "" else "") + "Answers « Yes, I trust this folder » for this session's folder only (Enter would choose « No, exit »)"))
 			elif str(x["activity"]) == "approval":
 				row.add_child(_small("Approve", func() -> void: _answer(id, ["Enter"], card, "✓  Approved · %s carries on" % x["name"]), (msg + "\n" if msg != "" else "") + "Enter: the agent's highlighted choice (Yes) · Ctrl+Shift+A"))
 				row.add_child(_small("Refuse", func() -> void: _answer(id, ["Escape"], card, "✕  Refused · %s stops this step" % x["name"]), "Escape"))
@@ -2038,6 +2042,8 @@ func _render_queue() -> void:
 		if x.get("machine_request") is Dictionary:
 			for b in _machine_request_buttons(x):
 				h.add_child(b)
+		elif str(x["activity"]) == "awaiting_trust":   # Loop 55
+			h.add_child(_small("Trust this folder", func() -> void: _trust(id, card, x["name"]), "Answers « Yes, I trust this folder » for this session's folder only"))
 		elif str(x["activity"]) == "approval":
 			h.add_child(_small("Approve", func() -> void: _answer(id, ["Enter"], card, "✓  Approved · %s carries on" % x["name"]), "Enter: the agent's highlighted choice (Yes) · Ctrl+Shift+A"))
 			h.add_child(_small("Refuse", func() -> void: _answer(id, ["Escape"], card, "✕  Refused · %s stops this step" % x["name"]), "Escape"))
@@ -2604,7 +2610,7 @@ func _tile(s: Dictionary) -> Control:
 	var tile := PanelContainer.new()
 	tile.custom_minimum_size = Vector2(0, 250)
 	tile.size_flags_horizontal = SIZE_EXPAND_FILL
-	var attention := str(s.get("activity", "")) in ["approval", "waiting"]
+	var attention := str(s.get("activity", "")) in ["approval", "waiting", "awaiting_trust"]
 	tile.add_theme_stylebox_override("panel", AmTheme.box(AmTheme.col("PANEL"), 12, act[0] if attention else AmTheme.col("BORDER"), 1, 12))
 	tile.mouse_filter = MOUSE_FILTER_STOP
 	tile.gui_input.connect(func(e: InputEvent) -> void:
@@ -3535,7 +3541,7 @@ func run_voice_command(text: String) -> void:
 		"view":
 			set_view(str(c["view"]))
 		"waiting":
-			var w := sessions.filter(func(x): return str(x.get("activity", "")) in ["approval", "waiting"])
+			var w := sessions.filter(func(x): return str(x.get("activity", "")) in ["approval", "waiting", "awaiting_trust"])
 			var line := "Nobody is waiting for you." if w.is_empty() else ", ".join(w.map(func(x): return "%s %s" % [x["name"], activity_of(x)[1]]))
 			_toast(line)
 			_speak(_spoken_waiting(w), true)
@@ -6253,6 +6259,7 @@ var repos_gh := {}
 var repos_gh_box: VBoxContainer
 var repos_gh_form := false
 var repos_prov := {}   # Loop 53: the owner's policy for clients that provision repositories, and what they made
+var repos_trust := {}  # Loop 55: the repositories whose folder Claude Code trusts by the owner's policy
 
 
 func _load_github(fresh := false) -> void:
@@ -6264,6 +6271,9 @@ func _load_github(fresh := false) -> void:
 	var prov := await engine.call_api("GET", "/provisioning", null, true, 20.0)
 	if not prov.has("error"):
 		repos_prov = prov
+	var tr := await engine.call_api("GET", "/workspace-trust", null, true, 20.0)
+	if not tr.has("error"):
+		repos_trust = tr
 	_render_github()
 	if could != bool(r.get("can_add_keys", false)):
 		_render_repos()   # the lines' « Add it with gh » follows what gh can do
@@ -6370,6 +6380,68 @@ func _render_github() -> void:
 		f.add_child(go)
 	if ok:
 		v.add_child(_provisioning_band())
+	v.add_child(_trust_band())
+
+
+## Loop 55: Claude Code asks « Yes, I trust this folder » the first time it starts in a repository. For the ones the owner
+## ticks here (and, if said, those provisioned for a client), Agent Manager sets that trust in Claude Code's own file
+## before the session starts, for the repository's main checkout only, after checking it. Off by default; every
+## decision goes to an audit log. A session that still asks shows « asks to trust its folder », never « working ».
+func _trust_band() -> Control:
+	var chosen: Array = repos_trust.get("repos", [])
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	box.add_child(head)
+	var t := Label.new()
+	t.text = "◈ Claude Code's trust"
+	t.add_theme_font_override("font", AmTheme.ui_font(650))
+	head.add_child(t)
+	var on := not chosen.is_empty() or bool(repos_trust.get("provisioned", false))
+	var state := _muted(("%d repositor%s trusted%s" % [chosen.size(), "y" if chosen.size() == 1 else "ies",
+		" · provisioned ones too" if bool(repos_trust.get("provisioned", false)) else ""]) if on else "off: Claude Code asks in each new repository")
+	state.add_theme_color_override("font_color", AmTheme.col("MINT") if on else AmTheme.col("FAINT"))
+	head.add_child(state)
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 10)
+	box.add_child(flow)
+	var boxes := {}
+	for r in repos_cache:
+		var c := CheckBox.new()
+		c.text = str(r.get("name", r.get("id", "")))
+		c.button_pressed = chosen.has(str(r.get("id", "")))
+		c.tooltip_text = "Claude Code trusts %s (its main checkout, its subfolders and its worktrees) without asking" % str((r.get("folder", {}) as Dictionary).get("path", r.get("local_path", "")))
+		flow.add_child(c)
+		boxes[str(r.get("id", ""))] = c
+	var f := HBoxContainer.new()
+	f.add_theme_constant_override("separation", 8)
+	box.add_child(f)
+	var prov := CheckBox.new()
+	prov.text = "repositories provisioned for a client too"
+	prov.button_pressed = bool(repos_trust.get("provisioned", false))
+	prov.tooltip_text = "A repository a client makes in your root folders (Provisioning by clients) is added here when it is made"
+	f.add_child(prov)
+	f.add_child(_small("Save", func() -> void:
+		var list: Array = []
+		for id in boxes:
+			if (boxes[id] as CheckBox).button_pressed:
+				list.append(id)
+		var save := func() -> void:
+			var r := await engine.call_api("POST", "/workspace-trust", {"repos": list, "provisioned": prov.button_pressed})
+			if r.has("error"):
+				_toast(str(r["error"]))
+				return
+			_toast("Claude Code's trust: %d repositor%s" % [list.size(), "y" if list.size() == 1 else "ies"])
+			await _load_github()
+		if list.size() > chosen.size() or (prov.button_pressed and not bool(repos_trust.get("provisioned", false))):
+			_confirm("Let Claude Code trust these repositories without asking? Their settings, hooks and MCP servers will load as soon as a session starts there.", save)
+		else:
+			save.call(), "Sets Claude Code's trust for the ticked repositories, before their sessions start; never any other folder"))
+	var note := _muted("Never --dangerously-skip-permissions: permissions and levels stay as they are. A folder reached through a link is refused.")
+	note.add_theme_font_size_override("font_size", 12)
+	box.add_child(note)
+	return box
 
 
 ## Loop 53: where clients that may provision (their card says so) make new repositories, and what they may make.
@@ -7192,6 +7264,26 @@ func _answer(id: String, keys: Array, card: PanelContainer, said: String) -> voi
 		tree_sig = ""
 		_render_list())
 	await _keys(id, keys)
+
+
+func _trust(id: String, card: PanelContainer, who: String) -> void:
+	# Loop 55: the owner's answer to Claude Code's trust question; the engine checks the folder on the screen first
+	var r := await engine.call_api("POST", "/sessions/%s/trust" % id, {})
+	if r.has("error"):
+		status_label.text = str(r["error"])
+		_toast(str(r["error"]))
+		return
+	var colour: Color = activity_of({"activity": "done"})[0]
+	for c in card.get_children():
+		c.queue_free()
+	var l := Label.new()
+	l.text = "✓  Folder trusted · %s starts" % who
+	l.add_theme_font_override("font", AmTheme.ui_font(650))
+	l.add_theme_color_override("font_color", colour)
+	card.add_child(l)
+	card.add_theme_stylebox_override("panel", AmTheme.box(Color(colour, 0.12), 10, colour, 1, 9))
+	await get_tree().create_timer(0.8).timeout
+	await refresh()
 
 
 func _keys(id: String, keys: Array) -> void:

@@ -548,6 +548,23 @@
           starting with a letter or a digit, never a path. Every command runs without a shell. The private key, gh's
           token and its file never appear in an answer. Then <code>start_session</code> with <code>repo</code>, and the
           launch options of Loop 52 (<code>require</code>).</p>
+        <h3 id="workspace-trust">Claude Code's trust question in a new repository (Loop 55)</h3>
+        <p>The first time Claude Code starts in a repository it does not trust, it asks « Yes, I trust this folder » and
+          does nothing until someone answers (its default answer is « No, exit »). Agent Manager never hides it behind
+          « working »: the session says <b>asks to trust its folder</b> (<code>awaiting_trust</code> in
+          <code>list_sessions</code>; <code>session_status</code> › <code>launch.workspace_trust</code>), <code>wait_for_session</code>
+          hands it back at once, and <code>send_to_session</code> is refused while it asks (Enter would answer « No »).
+          You answer with <b>Trust this folder</b>, which acts only when the screen names that session's folder.</p>
+        <p>So that it never asks: <b>Repos › Claude Code's trust</b> (off by default). Tick the repositories, and if you
+          wish « repositories provisioned for a client too ». Before a Claude Code session starts in one (its folder, a
+          subfolder or a worktree), Agent Manager checks the repository's main checkout (an absolute path with no link at
+          any level, its own <code>.git</code> folder, owned by you, not your home or a root) and sets
+          <code>projects["&lt;repository root&gt;"].hasTrustDialogAccepted</code> in Claude Code's own
+          <code>~/.claude.json</code>: the method Claude Code's documentation gives for trusting a folder by hand. Nothing
+          else in that file changes; if the folder changes during the write, the key is put back. Each decision is in
+          <code>audit/workspace-trust.jsonl</code>. <code>--dangerously-skip-permissions</code> is never used: levels and
+          permissions stay as they are. Trust only repositories whose content you trust: their settings, hooks and
+          <code>.mcp.json</code> load without that question.</p>
         <h3 id="client-lend">Lending it a session you already have</h3>
         <p><b>Lend a session…</b> in its card lists your Claude Code and Codex sessions in the repositories ticked for it,
           at most its cap. The client sees them (<code>list_delegations</code>), takes one (<code>attach_session</code>)

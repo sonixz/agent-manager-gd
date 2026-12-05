@@ -35,7 +35,7 @@ func setup(s: Dictionary, selected: bool, activity: Array, line := false) -> voi
 		_setup_line(s, selected, activity)
 		return
 	var acc: Color = activity[0]
-	var attention := str(s.get("activity", "")) in ["approval", "waiting"]
+	var attention := str(s.get("activity", "")) in ["approval", "waiting", "awaiting_trust"]
 	var bg := AmTheme.col("PANEL_2") if selected else AmTheme.col("PANEL")
 	var border := AmTheme.col("MINT") if selected else (acc.darkened(0.15) if attention else AmTheme.col("BORDER"))
 	add_theme_stylebox_override("panel", AmTheme.box(bg, 10, border, 1, 10))
@@ -153,7 +153,7 @@ func refill(s: Dictionary, selected: bool, activity: Array, line := false) -> vo
 func _setup_line(s: Dictionary, selected: bool, activity: Array) -> void:
 	var acc: Color = activity[0]
 	var act := str(s.get("activity", ""))
-	var attention := act in ["approval", "waiting"]
+	var attention := act in ["approval", "waiting", "awaiting_trust"]
 	var agent := str(s.get("tool", "")) != "shell"
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = AmTheme.col("PANEL_2") if selected else (Color(acc, 0.10) if attention else Color(AmTheme.col("PANEL"), 0.0))
