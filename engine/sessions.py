@@ -19,6 +19,8 @@ TOOLS = {
     "claude": {"label": "Claude Code", "command": ["claude"]},
     "codex": {"label": "Codex", "command": ["codex"]},
     "shell": {"label": "Shell", "command": []},
+    # Loop 56: a governed terminal, started only by a client the owner allows (engine/terminal.py): never a shell
+    "terminal": {"label": "Terminal (governed)", "command": []},
 }
 NAME_OK = re.compile(r"^[^\x00-\x1f]{1,60}$")
 WIN_PATH = re.compile(r"^([A-Za-z]):[\\/](.*)$")
@@ -185,6 +187,8 @@ class Sessions:
         self.github = GitHub()   # Loop 42: the owner's own gh, under Repos; its token is never read
         from .provision import Provisioner
         self.provisioner = Provisioner(self)   # Loop 53: new repositories for clients, in the owner's roots
+        from .terminal import Terminals
+        self.terminal = Terminals(self)        # Loop 56: governed terminals for clients the owner allows
         self.keys_store = Keys(self.home)
         from .vault import Vault
         self.vault = Vault(self.home, self.keys_store)   # named secrets, given session by session (Loop 39)
@@ -683,6 +687,8 @@ class Sessions:
             if mode == "fork":
                 return ["codex", "fork"] + notify + ([conversation] if conversation else [])
             return ["codex"] + notify
+        if rec["tool"] == "terminal":   # Loop 56: its runner, never a shell
+            return self.terminal.command(rec["id"])
         return list(TOOLS[rec["tool"]]["command"])
 
     # ---------------------------------------------------------------- the Second Brain (Loop 6)
@@ -842,7 +848,7 @@ class Sessions:
             d = self.create_sandbox_session(name, tool, grp, repo, brain, on=sandbox, parent=parent,
                                             secrets=secrets, expert=expert, mcps=self._clean_mcps(mcps))
             return self.get(d["id"])
-        if tool not in TOOLS:
+        if tool not in TOOLS or tool == "terminal":   # Loop 56: a terminal only through Terminals.start
             raise ValueError(f"unknown tool: {tool}")
         if not NAME_OK.match(name or ""):
             raise ValueError("a name of 1 to 60 characters")
@@ -1191,6 +1197,15 @@ class Sessions:
             if hs.get("state") == "done":
                 return "done", str(hs.get("message", ""))
             return "idle", ""
+        if rec["tool"] == "terminal":   # Loop 56: what its runner says
+            st = self.terminal.status(rec["id"])
+            cur = st.get("current") or {}
+            if st.get("state") == "running":
+                return "working", "runs " + str(cur.get("program", ""))
+            last = st.get("last") or {}
+            return "idle", ("" if not last else "last: " + ("timed out" if last.get("timed_out") else "refused" if last.get("refused")
+                                                           else f"exit {last.get('exit')}" if last.get("exit") is not None
+                                                           else f"signal {last.get('signal')}"))
         if t and t.pane_command and t.pane_command not in SHELLS:
             return "working", t.pane_command
         return ("working" if busy and rec["tool"] != "shell" else "idle"), ""
@@ -1673,7 +1688,8 @@ class Sessions:
             raise PermissionError("this client may only read (level read)")
         tool = str(a.get("tool") or "claude")
         if tool not in ("claude", "codex"):
-            raise ValueError("a client starts Claude Code (claude) or Codex (codex), never a shell")
+            raise ValueError("a client starts Claude Code (claude) or Codex (codex), never a shell"
+                             + (" (a governed terminal: start_terminal, if the owner allows it)" if tool in ("shell", "terminal") else ""))
         repo = str(a.get("repo") or "")
         if not repo or repo not in client["repos"]:
             raise PermissionError("a repository ticked for this client is needed (list_repos)")
@@ -1985,7 +2001,7 @@ class Sessions:
         if mode == "interrupt":
             if not self._running(sid):
                 raise ValueError("this session is not running")
-            self.tmux.run("send-keys", "-t", self.tmux_name(sid), "C-c" if rec["tool"] == "shell" else "Escape")
+            self.tmux.run("send-keys", "-t", self.tmux_name(sid), "C-c" if rec["tool"] in ("shell", "terminal") else "Escape")
             self._log(sid, {"by": who, "interrupted": reason or "(no reason given)"})
             return {"interrupted": sid, "name": rec["name"], "note": "its current turn is interrupted; it keeps running"}
         if mode != "stop":
@@ -2020,6 +2036,7 @@ class Sessions:
         self.tmux.kill(self.tmux_name(sid))
         self.store.delete(sid)
         shutil.rmtree(os.path.join(self.home, "sessions", sid), ignore_errors=True)
+        shutil.rmtree(os.path.join(self.home, "terminals", sid), ignore_errors=True)   # Loop 56
         try:
             os.remove(os.path.join(self.home, "state", sid + ".json"))
         except OSError:
@@ -2046,7 +2063,7 @@ class Sessions:
     def create_sandbox_session(self, name: str, tool: str, grp: str, repo: str, brain: bool, on: str = "", parent: str = "",
                                secrets: list | None = None, expert: str = "", size: str = "", persist: bool = False,
                                mcps: list | None = None) -> dict:
-        if tool not in TOOLS:
+        if tool not in TOOLS or tool == "terminal":   # Loop 56: a terminal only through Terminals.start
             raise ValueError(f"unknown tool: {tool}")
         if not NAME_OK.match(name or ""):
             raise ValueError("a name of 1 to 60 characters")
@@ -2077,7 +2094,7 @@ class Sessions:
                               parent: str = "", persist: bool = False) -> dict:
         """Loop 41: an Online machine (its own Fly app, a volume, 443 toward `port` once exposed) and its first
         session, the one that works on the service. Private until the owner exposes it."""
-        if tool not in TOOLS:
+        if tool not in TOOLS or tool == "terminal":   # Loop 56: a terminal only through Terminals.start
             raise ValueError(f"unknown tool: {tool}")
         if expert:   # Loop 45: an Online machine's first session may work as an expert (its secrets go with it)
             e = self.experts.expert(expert)
@@ -2166,7 +2183,7 @@ class Sessions:
             if mk not in ("sandbox", "online"):
                 raise ValueError("kind: sandbox (private) or online (can face the internet once exposed)")
             tool = str(params.get("tool", "shell"))
-            if tool not in TOOLS:
+            if tool not in TOOLS or tool == "terminal":   # Loop 56: a terminal only through Terminals.start
                 raise ValueError(f"unknown tool: {tool}")
             size = str(params.get("size") or self.sandboxes.config("size", DEFAULT_SIZE))
             if size not in PRICES:
@@ -2412,7 +2429,7 @@ class Sessions:
         self._revived.pop(sid, None)
         self._clear_stop(sid)
         d = self.get(sid)
-        if d["tool"] == "shell":
+        if d["tool"] in ("shell", "terminal"):
             return self.restart(sid)
         conv = conversation or self.last_conversation(sid)
         if conversation and conversation not in [c["conversation"] for c in self.store.conversations(sid)]:
@@ -2441,14 +2458,15 @@ class Sessions:
             raise ValueError("this session is archived: the owner put it away, only the owner brings it back")
         if d["state"] == "running":
             raise ValueError("this session is running: it is never stopped nor restarted by another session, only by the owner")
-        out = self.restart(sid) if fresh or d["tool"] == "shell" else self.resume(sid)
-        self._revived[sid] = {"by": by, "by_name": caller.get("name", ""), "at": time.time(), "fresh": bool(fresh or d["tool"] == "shell")}
+        plain = d["tool"] in ("shell", "terminal")
+        out = self.restart(sid) if fresh or plain else self.resume(sid)
+        self._revived[sid] = {"by": by, "by_name": caller.get("name", ""), "at": time.time(), "fresh": bool(fresh or plain)}
         return {**out, "revived": self._revived[sid]}
 
     def fork(self, sid: str, name: str = "", conversation: str = "") -> dict:
         """A new session continuing a copy of this session's conversation (same tool, folder and group)."""
         d = self.get(sid)
-        if d["tool"] == "shell":
+        if d["tool"] in ("shell", "terminal"):
             raise ValueError("a shell has no conversation to fork")
         conv = conversation or self.last_conversation(sid)
         if not conv and d["tool"] == "claude":
@@ -2473,7 +2491,7 @@ class Sessions:
         done, the summary is kept with the session (History) and the session is archived."""
         d = self.get(sid)
         self._no_hidden_sandbox(sid)
-        if d["tool"] == "shell":
+        if d["tool"] in ("shell", "terminal"):
             raise ValueError("a shell has no conversation to summarise")
         if d["state"] != "running":
             raise ValueError("start the session first (Resume), then wrap it up")

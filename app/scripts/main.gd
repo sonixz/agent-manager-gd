@@ -1545,7 +1545,7 @@ func brain_info(id: String) -> Dictionary:
 
 
 func _brain_mark(l: Label, s: Dictionary) -> void:
-	var look := SessionCard.brain_look(brain_info(str(s.get("id", ""))), str(s.get("tool", "")) != "shell")
+	var look := SessionCard.brain_look(brain_info(str(s.get("id", ""))), not SessionCard.plain(str(s.get("tool", ""))))
 	l.text = look[0]
 	l.tooltip_text = look[2]
 	l.add_theme_color_override("font_color", look[1])
@@ -1637,7 +1637,7 @@ func _show_brain_panel() -> void:
 	head.add_theme_color_override("font_color", AmTheme.col("MINT"))
 	v.add_child(head)
 	for s in sessions:
-		if str(s.get("tool", "")) == "shell":
+		if SessionCard.plain(str(s.get("tool", ""))):
 			continue
 		var info := brain_info(str(s["id"]))
 		var look := SessionCard.brain_look(info, true)
@@ -2099,7 +2099,7 @@ func _render_header() -> void:
 		meta = "%s  ·  %s" % [s["tool_label"], short_path(str(s["cwd"]))]
 		if str(s.get("branch", "")) != "":
 			meta += "  ·  ⎇ " + str(s["branch"])
-		if str(s.get("tool", "")) != "shell":
+		if not SessionCard.plain(str(s.get("tool", ""))):
 			meta += "  ·  " + str(LEVELS.get(str(s.get("level", "auto")), LEVELS["auto"])[0]).get_slice(" (", 0).to_lower()
 	if s and s.get("revived") is Dictionary:   # restart_session: which session brought it back, and when
 		var rv: Dictionary = s["revived"]
@@ -2108,7 +2108,7 @@ func _render_header() -> void:
 		var ln: Dictionary = s["lent"]
 		meta += "  ·  ⇄ lent to %s%s" % [str(ln.get("name", "a client")), " (it holds it)" if bool(ln.get("attached", false)) else ""]
 	header_meta.text = meta
-	var look := SessionCard.brain_look(brain_info(str(s.get("id", ""))), s and str(s.get("tool", "")) != "shell")
+	var look := SessionCard.brain_look(brain_info(str(s.get("id", ""))), s and not SessionCard.plain(str(s.get("tool", ""))))
 	header_brain.visible = s and look[0] != ""
 	if header_brain.visible:
 		var info := brain_info(str(s["id"]))
@@ -2132,7 +2132,7 @@ func _render_header() -> void:
 	_sync_view_buttons()
 	var rb: Button = get_node("Root/MainCol/Header").find_child("ResumeBtn", true, false)
 	if rb:
-		rb.visible = s and str(s.get("tool", "")) != "shell" and str(s.get("state", "")) in ["exited", "missing"]
+		rb.visible = s and not SessionCard.plain(str(s.get("tool", ""))) and str(s.get("state", "")) in ["exited", "missing"]
 
 
 # ------------------------------------------------------------------ views
@@ -2744,7 +2744,7 @@ func _history_row(h: Dictionary) -> Control:
 	st.add_theme_font_size_override("font_size", 12)
 	st.size_flags_horizontal = SIZE_EXPAND_FILL
 	top.add_child(st)
-	if str(h["tool"]) != "shell":
+	if not SessionCard.plain(str(h["tool"])):
 		top.add_child(_small("Resume", func() -> void: _resume(id, ""), "Starts it again on its latest conversation"))
 		top.add_child(_small("Fork…", func() -> void: _fork(id), "A new session on a copy of the conversation"))
 	elif archived:
@@ -3443,7 +3443,7 @@ func _draft_send() -> void:
 	if id == "" or s.is_empty() or str(s.get("state", "")) != "running":
 		_toast("Select a running session first: your text stays in the box")
 		return
-	var shell := str(s.get("tool", "")) == "shell"
+	var shell := SessionCard.plain(str(s.get("tool", "")))
 	var open: bool = terms.has(id) and is_instance_valid(terms[id]) and terms[id].is_running()
 	if open:
 		terms[id].paste_text(text)
@@ -6169,6 +6169,13 @@ func _repos_view() -> Control:
 	if not repos_gh.is_empty():
 		_render_github.call_deferred()
 	_load_github()
+	repos_term_box = VBoxContainer.new()   # Loop 56: governed terminals for clients, the owner's policy
+	repos_term_box.name = "TerminalsForClients"
+	repos_term_box.add_theme_constant_override("separation", 6)
+	v.add_child(repos_term_box)
+	if not repos_term.is_empty():
+		_render_terminals.call_deferred()
+	_load_terminals()
 	repos_form = VBoxContainer.new()
 	repos_form.add_theme_constant_override("separation", 8)
 	repos_form.visible = repos_form_open or repos_cache.is_empty()
@@ -6370,6 +6377,151 @@ func _render_github() -> void:
 		f.add_child(go)
 	if ok:
 		v.add_child(_provisioning_band())
+
+
+# ------------------------------------------------------------------ Loop 56: governed terminals for clients
+var repos_term := {}
+var repos_term_box: VBoxContainer
+
+
+func _load_terminals() -> void:
+	var r := await engine.call_api("GET", "/terminal-policy", null, true, 20.0)
+	if r.has("error"):
+		return
+	repos_term = r
+	_render_terminals()
+
+
+func _save_terminals(change: Dictionary, done: String) -> void:
+	var r := await engine.call_api("POST", "/terminal-policy", {"policy": change})
+	if r.has("error"):
+		_toast(str(r["error"]))
+		return
+	_toast(done)
+	await _load_terminals()
+
+
+## The owner's policy for governed terminals: which programs (pinned to their path), the read-only basics, which
+## repositories. Nothing is allowed until the owner adds something here AND ticks « opens terminals » in a client's
+## card. A shell or an interpreter is refused by the engine: it would run anything.
+func _render_terminals() -> void:
+	if repos_term_box == null or not is_instance_valid(repos_term_box):
+		return
+	for c in repos_term_box.get_children():
+		repos_term_box.remove_child(c)
+		c.queue_free()
+	var pol: Dictionary = repos_term.get("policy", {})
+	var progs: Array = pol.get("programs", [])
+	var open_repos: Array = pol.get("repos", [])
+	var basics_on := bool(pol.get("basics", false))
+	var on := (not progs.is_empty() or basics_on) and not open_repos.is_empty()
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", AmTheme.box(AmTheme.col("PANEL"), 10, Color(AmTheme.col("WARN") if on else AmTheme.col("FAINT"), 0.45), 1, 12))
+	repos_term_box.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	panel.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	v.add_child(head)
+	var t := Label.new()
+	t.text = "▣ Terminals for clients"
+	t.add_theme_font_override("font", AmTheme.ui_font(650))
+	head.add_child(t)
+	head.add_child(_chip(("%d program%s%s · %d repositor%s" % [progs.size(), "" if progs.size() == 1 else "s",
+		" + read-only basics" if basics_on else "", open_repos.size(), "y" if open_repos.size() == 1 else "ies"]) if on else "off", "warn" if on else null))
+	var note := _wrap("A governed terminal is not a shell: a client that you allow (« opens terminals » in its card) runs only the programs listed here, one at a time, without pipes or redirections, inside the repositories ticked here. Each command is checked, shown in its terminal and logged. A shell or an interpreter is never accepted. An allowed program's own features are the program's: list only programs you trust.")
+	note.add_theme_font_size_override("font_size", 12)
+	note.add_theme_color_override("font_color", AmTheme.col("FAINT"))
+	v.add_child(note)
+	for i in progs.size():
+		var pr: Dictionary = progs[i]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		v.add_child(row)
+		var nm := Label.new()
+		nm.text = str(pr.get("name", ""))
+		nm.add_theme_font_override("font", AmTheme.ui_font(650))
+		row.add_child(nm)
+		var bits := [str(pr.get("path", "")), "arguments" if bool(pr.get("args", false)) else "no arguments"]
+		if bool(pr.get("interactive", false)):
+			bits.append("interactive (keys)")
+		bits.append(("at most %d s" % int(pr.get("timeout_s", 0))) if int(pr.get("timeout_s", 0)) > 0 else "no time limit")
+		var d := _muted(" · ".join(bits))
+		d.size_flags_horizontal = SIZE_EXPAND_FILL
+		d.add_theme_font_size_override("font_size", 12)
+		row.add_child(d)
+		var keep: Array = []
+		for j in progs.size():
+			if j != i:
+				keep.append(progs[j])
+		var gone := str(pr.get("name", ""))
+		row.add_child(_small("✕", func() -> void: _save_terminals({"programs": keep}, "%s is no longer allowed in terminals" % gone),
+			"Remove it from the allowlist: no client can run it any more"))
+	var add := HBoxContainer.new()
+	add.add_theme_constant_override("separation", 8)
+	v.add_child(add)
+	var name := LineEdit.new()
+	name.placeholder_text = "name (what a client types)"
+	name.custom_minimum_size.x = 180
+	add.add_child(name)
+	var path := LineEdit.new()
+	path.placeholder_text = "absolute path, e.g. /home/you/git/mcp-tunnel-manager/.venv/bin/mcp-tunnel-manager"
+	path.size_flags_horizontal = SIZE_EXPAND_FILL
+	add.add_child(path)
+	var args := CheckBox.new()
+	args.text = "arguments"
+	args.tooltip_text = "A client may give it arguments (paths in them stay inside the repository)"
+	add.add_child(args)
+	var inter := CheckBox.new()
+	inter.text = "interactive"
+	inter.tooltip_text = "A full-screen program (a TUI): a client may press keys in it while it runs, and it has no time limit"
+	add.add_child(inter)
+	add.add_child(_small("Allow", func() -> void:
+		var nm2 := name.text.strip_edges()
+		var p2 := path.text.strip_edges()
+		if nm2 == "" or p2 == "":
+			_toast("A name and an absolute path first")
+			return
+		var entry := {"name": nm2, "path": p2, "args": args.button_pressed, "interactive": inter.button_pressed}
+		var all: Array = progs.duplicate(true)
+		all.append(entry)
+		_confirm("Allow clients that open terminals to run « %s » (%s)%s? It runs as you, with your files and your settings." % [nm2, p2, ", with arguments" if args.button_pressed else ""],
+			func() -> void: _save_terminals({"programs": all}, "%s allowed in terminals" % nm2)),
+		"Adds it to the allowlist, pinned to this path"))
+	var opts := HFlowContainer.new()
+	opts.add_theme_constant_override("h_separation", 12)
+	v.add_child(opts)
+	var basics := CheckBox.new()
+	basics.text = "read-only basics"
+	basics.tooltip_text = "pwd, ls, cat, head, tail, wc and git status/log/diff/show/branch, from the system's folders, 30 s each; secret files refused"
+	basics.button_pressed = basics_on
+	basics.toggled.connect(func(b: bool) -> void: _save_terminals({"basics": b}, "Read-only basics " + ("on" if b else "off")))
+	opts.add_child(basics)
+	opts.add_child(_muted("Open in:"))
+	for r in repos_cache:
+		var rid := str(r.get("id", ""))
+		var cb := CheckBox.new()
+		cb.text = str(r.get("name", rid))
+		cb.button_pressed = open_repos.has(rid)
+		cb.tooltip_text = "Clients that open terminals may open one in this repository (if it is ticked in their card too)"
+		cb.toggled.connect(func(b: bool) -> void:
+			var list: Array = open_repos.duplicate()
+			if b and not list.has(rid):
+				list.append(rid)
+			if not b:
+				list.erase(rid)
+			_save_terminals({"repos": list}, "Terminals " + ("allowed" if b else "no longer allowed") + " in " + cb.text))
+		opts.add_child(cb)
+	var audit: Array = repos_term.get("audit", [])
+	for e in audit.slice(maxi(0, audit.size() - 3)):
+		if not e.has("line"):
+			continue
+		var l := _muted("%s · %s · %s" % [Time.get_datetime_string_from_unix_time(int(e.get("at", 0))).replace("T", " "),
+			"ran" if bool(e.get("accepted", false)) else ("keys" if e.has("keys") else "refused"),
+			str(e.get("line", "")) + ((" " if str(e.get("line", "")) != "" else "") + " ".join(e.get("keys", [])) if e.has("keys") else "")])
+		l.add_theme_font_size_override("font_size", 12)
+		v.add_child(l)
 
 
 ## Loop 53: where clients that may provision (their card says so) make new repositories, and what they may make.
@@ -7056,11 +7208,11 @@ func open_palette() -> void:
 	if selected != "":
 		var sname := str(_session(selected).get("name", ""))
 		var sid2 := selected
-		if str(_session(selected).get("tool", "")) != "shell":
+		if not SessionCard.plain(str(_session(selected).get("tool", ""))):
 			items.append({"label": "Resume " + sname, "hint": "its own conversation", "run": func() -> void: _resume(sid2, "")})
 			items.append({"label": "Fork " + sname, "hint": "a copy of the conversation", "run": func() -> void: _fork(sid2)})
 		items.append({"label": "Archive " + sname, "hint": "kept in History", "run": func() -> void: _archive(sid2)})
-		if str(_session(selected).get("tool", "")) != "shell":
+		if not SessionCard.plain(str(_session(selected).get("tool", ""))):
 			items.append({"label": "Wrap up " + sname, "hint": "its own summary, then archive", "run": func() -> void: _wrap_up(sid2)})
 		items.append({"label": "Restart " + sname + " fresh", "hint": "a new conversation", "run": _restart})
 		items.append({"label": "Rename " + str(_session(selected).get("name", "")), "hint": "", "run": func() -> void: _rename_session(selected)})
@@ -7319,7 +7471,7 @@ func _build_menus() -> void:
 	row_menu.add_item("Remove and forget", 4)
 	row_menu.about_to_popup.connect(func() -> void:
 		var s := _session(menu_target)
-		var agent := str(s.get("tool", "")) != "shell"
+		var agent := not SessionCard.plain(str(s.get("tool", "")))
 		row_menu.set_item_disabled(row_menu.get_item_index(7), not agent)
 		row_menu.set_item_disabled(row_menu.get_item_index(8), not agent)
 		row_menu.set_item_disabled(row_menu.get_item_index(12), not agent)
@@ -8005,7 +8157,7 @@ func _connect_rows() -> Array:
 			_toast("Copied")))
 	rows.append(HSeparator.new())
 	rows.append(_title("Clients from outside: ChatGPT and others"))
-	rows.append(_wrap("A tool that runs elsewhere and reaches this computer through a tunnel, like ChatGPT through OpenAI's tunnel (tunnel-client): no port is opened, the tunnel calls out. Each client has its own key, kept in Agent Manager's folder for the command the tunnel starts, and a level the engine checks on every call. « Reads »: the sessions, their state and their screens, secrets masked. « Drives »: also starts Claude Code or Codex sessions of its own in the repositories you tick, at most the level you choose, and writes only to those; never a shell, a cloud machine or a port. Remove it and it is cut at once."))
+	rows.append(_wrap("A tool that runs elsewhere and reaches this computer through a tunnel, like ChatGPT through OpenAI's tunnel (tunnel-client): no port is opened, the tunnel calls out. Each client has its own key, kept in Agent Manager's folder for the command the tunnel starts, and a level the engine checks on every call. « Reads »: the sessions, their state and their screens, secrets masked. « Drives »: also starts Claude Code or Codex sessions of its own in the repositories you tick, at most the level you choose, and writes only to those; never a shell, a cloud machine or a port; a governed terminal (allowlisted programs only) only if you tick « opens terminals » and allow programs in Repos. Remove it and it is cut at once."))
 	clients_box = VBoxContainer.new()
 	clients_box.add_theme_constant_override("separation", 10)
 	clients_box.add_child(_muted("Reading the clients…"))
@@ -8200,6 +8352,19 @@ func _client_profile(c: Dictionary) -> Control:
 		_confirm("Let %s make new GitHub repositories under your account, in your root folders (Repos › Provisioning by clients)? Each gets its own key, added as its deploy key; nothing existing is touched." % who,
 			func() -> void: _set_client_profile(cid, {"provision": true}, "%s may provision repositories" % who)))
 	row.add_child(prov)
+	var term := CheckBox.new()   # Loop 56: governed terminals, a permission of its own, off by default, confirmed when turned on
+	term.text = "opens terminals"
+	term.tooltip_text = "It may open governed terminals that run only the programs you allowlist, without a shell, in the repositories you open to them (Repos › Terminals for clients)"
+	term.add_theme_font_size_override("font_size", 12)
+	term.button_pressed = bool(p.get("terminal", false))
+	term.toggled.connect(func(on: bool) -> void:
+		if not on:
+			_set_client_profile(cid, {"terminal": false}, "%s no longer opens terminals" % who)
+			return
+		term.set_pressed_no_signal(false)
+		_confirm("Let %s open governed terminals? It runs only the programs you allowlist in Repos › Terminals for clients, one at a time, without a shell, inside the repositories you open to it; each command is checked, shown in its terminal and logged. An allowlisted program's own features are the program's: allowlist only programs you trust." % who,
+			func() -> void: _set_client_profile(cid, {"terminal": true}, "%s may open governed terminals" % who)))
+	row.add_child(term)
 	box.add_child(row)
 	for kind in [["mcps", "MCP servers it may give them:", clients_last.get("mcps", []), "none in ⌁ MCP yet"],
 			["experts", "Experts it may launch:", clients_last.get("experts", []), "no expert yet"]]:

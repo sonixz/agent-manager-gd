@@ -158,7 +158,8 @@ class Repos:
 
     @staticmethod
     def _git(path: str, *args: str) -> tuple[int, str]:
-        out = subprocess.run(["git", "-C", path, *args], capture_output=True, text=True, timeout=30)
+        # Loop 56: a repository's own config must not make a read run a program (core.fsmonitor runs one at status)
+        out = subprocess.run(["git", "-C", path, "-c", "core.fsmonitor=false", *args], capture_output=True, text=True, timeout=30)
         return out.returncode, out.stdout.strip()
 
     def check_folder(self, path: str) -> str:

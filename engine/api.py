@@ -141,6 +141,11 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(201, sessions.github_create(str(b.get("name", "")), str(b.get("visibility", "private")),
                                                                    str(b.get("description", "")), str(b.get("local_path", "")),
                                                                    bool(b.get("write", True))))
+                if parts == ["terminal-policy"] and method == "GET":   # Loop 56: the owner's policy for clients' terminals
+                    return self._reply(200, {"policy": sessions.terminal.policy(), "basics": sessions.terminal.basics(),
+                                             "audit": sessions.terminal.audit_tail(50)})
+                if parts == ["terminal-policy"] and method == "POST":
+                    return self._reply(200, {"policy": sessions.terminal.set_policy(self._body().get("policy") or {})})
                 if parts == ["provisioning"] and method == "GET":   # Loop 53: the owner's policy and what was provisioned
                     return self._reply(200, {"policy": sessions.provisioner.policy(), "provisions": sessions.provisioner.all()})
                 if parts == ["provisioning"] and method == "POST":
@@ -643,7 +648,8 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(200, {**{k: client[k] for k in ("id", "name", "level", "cap", "repos")},
                                              "profile": client["profile"], "profile_legacy": client["profile_legacy"],
                                              **({"launch_options": sessions.client_launch_options(client),
-                                                 "provisioning": sessions.provisioner.capability(client)} if drive else {})})
+                                                 "provisioning": sessions.provisioner.capability(client),
+                                                 "terminal": sessions.terminal.allowed(client)} if drive else {})})
                 if parts == ["sessions"] and method == "GET":
                     return self._reply(200, {"sessions": [sessions.client_view(s) for s in sessions.list()]})
                 if parts == ["experts"] and method == "GET":
@@ -664,6 +670,20 @@ def make_handler(sessions: Sessions, token: str):
                         return self._reply(200, sessions.provisioner._view(sessions.provisioner.get(parts[1], client)))
                     except KeyError:
                         return self._reply(404, {"error": "no such provisioning of yours"})
+                if parts and parts[0] == "terminals" and drive:   # Loop 56: governed terminals (engine/terminal.py)
+                    b = self._body() if method == "POST" else {}
+                    if parts == ["terminals"] and method == "POST":
+                        return self._reply(201, sessions.terminal.start(client, b))
+                    if len(parts) == 2 and method == "GET":
+                        return self._reply(200, sessions.terminal.view(client, parts[1], 40))
+                    if len(parts) == 3 and method == "POST" and parts[2] == "run":
+                        return self._reply(200, sessions.terminal.run(client, parts[1], str(b.get("command", "")),
+                                                                      float(b.get("wait_s", 5) or 0)))
+                    if len(parts) == 3 and method == "POST" and parts[2] == "keys":
+                        keys = b.get("keys") or []
+                        if not isinstance(keys, list):
+                            raise ValueError("keys: a list of key names")
+                        return self._reply(200, sessions.terminal.keys(client, parts[1], [str(k) for k in keys], str(b.get("text", ""))))
                 if parts == ["delegations"] and method == "GET" and drive:   # Loop 51c
                     return self._reply(200, {"sessions": sessions.client_loans(client)})
                 if len(parts) >= 2 and parts[0] == "sessions":
@@ -686,7 +706,8 @@ def make_handler(sessions: Sessions, token: str):
                         return self._reply(200, sessions.stop_by(sid, str(b.get("mode", "stop")), str(b.get("reason", "")),
                                                                  str(b.get("descendants", "refuse")), client=client))
                     if method == "POST" and action == "send":
-                        sessions.client_owns(client, sid)
+                        if sessions.client_owns(client, sid).get("tool") == "terminal":   # Loop 56
+                            raise ValueError("a governed terminal takes commands with terminal_run and keys with terminal_keys")
                         sessions.send(sid, sessions.client_text(str(self._body().get("text", ""))))
                         return self._reply(200, {"ok": True})
                 return self._reply(404 if drive or method == "GET" else 403,

@@ -5,6 +5,18 @@ Newest first.
 
 ## Unreleased: alpha
 
+### Governed terminals for clients you allow (Loop 56, on its branch)
+- A client whose card says « opens terminals » (off by default) can open a **governed terminal** in a repository you
+  opened to terminals, run the programs you allowlisted (MCP Tunnel Manager's dashboard, for one), read its screen,
+  press keys in it and stop it, without Claude Code or Codex: `start_terminal`, `terminal_run`, `terminal_keys`,
+  `terminal_status`, with `read_screen`, `wait_for_session` and `stop_session`.
+- It is not a shell: one program per command, run directly by a runner in the terminal (no pipes, redirections,
+  substitution, chaining, wildcards); paths stay inside the repository, links followed; secret files refused; the
+  environment rebuilt without tokens or keys; time limits; every command printed in the terminal and logged.
+- Repos › Terminals for clients: the programs (a shell or an interpreter is always refused), the read-only basics
+  (`ls`, `cat`, `git status`/`log`/`diff`…), the repositories. Sessions show « Terminal (governed) ».
+- Agents' own shells, Claude Code and Codex sessions are unchanged; agents cannot make a governed terminal.
+
 ### Practical docs for driving Agent Manager from outside (Loop 54)
 - Two new How-to guides, with screenshots of the real app: « Let ChatGPT start a session with everything on » (what
   its sessions start with, `require`, what was asked, applied and verified) and « Let ChatGPT make a new project »

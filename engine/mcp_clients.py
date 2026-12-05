@@ -12,7 +12,8 @@ Levels:
 - read: the sessions (list, state), their screens with secrets masked, the experts' names.
 - drive: read, plus starting Claude Code or Codex sessions of its own in the repositories ticked for it, writing to
   those, and only those; their level never above the client's cap. Never a shell, a cloud machine, a port, an
-  expert's secrets, nor a session it did not start.
+  expert's secrets, nor a session it did not start. Loop 56: a governed terminal (allowlisted programs, no shell)
+  only when the owner ticks « opens terminals » in its card and allows programs and repositories (engine/terminal.py).
 Revoking deletes the token at once: the next call gets 401.
 
 Loop 51b: each client has a launch profile, the defaults and the ceiling of the sessions it starts: the level (at most
@@ -68,8 +69,11 @@ CREATE TABLE IF NOT EXISTS mcp_delegations (
 # Loop 51b: the launch profile of a client's sessions. A new client gets DEFAULT_PROFILE; one made before Loop 51 has
 # none stored and keeps LEGACY_PROFILE (its Loop 50 behaviour) until the owner accepts the new defaults.
 # Loop 53: provision (new repositories, Repos › Provisioning by clients) is a permission of its own, off for every client.
-DEFAULT_PROFILE = {"level": "", "brain": True, "document": True, "remote": True, "mcps": [], "experts": [], "provision": False}
-LEGACY_PROFILE = {"level": "", "brain": True, "document": False, "remote": False, "mcps": [], "experts": [], "provision": False}
+# Loop 56: terminal (governed terminals, Repos › Terminals for clients) is a permission of its own, off for every client.
+DEFAULT_PROFILE = {"level": "", "brain": True, "document": True, "remote": True, "mcps": [], "experts": [], "provision": False,
+                   "terminal": False}
+LEGACY_PROFILE = {"level": "", "brain": True, "document": False, "remote": False, "mcps": [], "experts": [], "provision": False,
+                  "terminal": False}
 
 
 def _sha(token: str) -> str:
@@ -126,7 +130,7 @@ class McpClients:
             raise ValueError("profile level: ask, edits or auto (or empty: its cap)")
         if lvl and CAPS.index(lvl) > CAPS.index(cap):
             raise ValueError(f"profile level « {lvl} » is above its cap « {cap} »")
-        for k in ("brain", "document", "remote", "provision"):
+        for k in ("brain", "document", "remote", "provision", "terminal"):
             if not isinstance(out[k], bool):
                 raise ValueError(f"profile {k}: true or false")
         for k in ("mcps", "experts"):
@@ -182,7 +186,7 @@ class McpClients:
         if profile is not None:
             if profile.get("accept_defaults"):
                 pj = self._profile_check({**DEFAULT_PROFILE, "mcps": cur["profile"]["mcps"], "experts": cur["profile"]["experts"],
-                                          "provision": cur["profile"]["provision"]}, cap)
+                                          "provision": cur["profile"]["provision"], "terminal": cur["profile"]["terminal"]}, cap)
             else:
                 pj = self._profile_check({**cur["profile"], **profile}, cap)
         elif not cur["profile_legacy"]:   # a lower cap lowers the profile's level with it

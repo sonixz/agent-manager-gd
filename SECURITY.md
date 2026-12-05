@@ -51,6 +51,16 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
   a folder that is not empty), with its own key: only the public key goes to GitHub. GitHub's SSH host keys are read
   from GitHub's API over HTTPS before the first contact, and a different one stops everything. Nothing that exists
   is taken over, written over or deleted; the client gets that repository and nothing more.
+- **Governed terminals for clients** (Loop 56): off until you allowlist programs and open repositories (Repos ›
+  Terminals for clients) **and** tick « opens terminals » in that client's card. A governed terminal is not a shell:
+  each command is one allowlisted program, pinned to its real path, run without a shell (pipes, redirections,
+  substitution, wildcards, `~`, variables, several lines are refused), in its own process group, with an environment
+  rebuilt from a short list (no engine token, no secret, no SSH agent, no deploy key). The folder and every path in
+  the arguments stay inside the repository, links followed; credential folders and secret-looking files are refused.
+  A shell, an interpreter or a launcher of other programs can never be allowlisted. Each command, accepted or refused,
+  is printed in the terminal and written to `audit/terminal.jsonl`, masked. A client reaches only the terminals it
+  started; your shells, agents and other clients' terminals never; a terminal is never lent. Threat model:
+  [docs/MCP.md › Governed terminals](docs/MCP.md#governed-terminals-start_terminal-terminal_run-terminal_keys-terminal_status).
 - **Agents and cloud machines**: through Agent Manager's MCP server an agent can only *ask* for a machine, its
   destruction or its exposure: the request waits in « They wait for you » and the engine does it only on your
   approval. It acts at once only on its own machines (pause, start within the budget, close to the internet), at most
@@ -126,6 +136,11 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
   screens is best effort (known values and the usual shapes of keys). With « No authentication » on ChatGPT's side,
   whoever uses that connector in your ChatGPT account acts as the client: its level, cap, repositories and Remove
   are the fences.
+- **An allowlisted program in a governed terminal.** It runs as you, with your `HOME`, your files and its own
+  features: a program that can open a shell (an editor, a pager, a REPL, a « run command » menu) gives the client a
+  shell. Allowlist only programs you trust, without that kind of escape. Paths are checked before the program
+  starts: a link swapped in between, or a path glued to an option (`-fFILE`), is not seen. What a client reads of the
+  terminal goes to OpenAI, masked on a best-effort basis, like every screen.
 - **What Agent Manager cannot see.** It starts Claude Code with Remote Control and with the MCP servers you chose,
   but it cannot see claude.ai's side nor the agent's MCP handshake: `session_status` says « unverified » for them
   rather than guess.

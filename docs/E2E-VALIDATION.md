@@ -22,7 +22,7 @@ results below keep three kinds of evidence apart, and never mix them:
 
 1. main holds Loops 50 to 53 (`git log --oneline -1` shows `bf5bbf1` or newer) and the engine runs that code:
    `curl -s http://127.0.0.1:8790/health` answers, and the tunnel's MCP process started after the update
-   ([TROUBLESHOOTING.md](TROUBLESHOOTING.md)). In ChatGPT, the connector's tools are refreshed: 16 tools.
+   ([TROUBLESHOOTING.md](TROUBLESHOOTING.md)). In ChatGPT, the connector's tools are refreshed: 16 tools (20 with Loop 56's governed terminals).
 2. In Agent Manager: the client is « Drives »; its card has Remote Control, the Second Brain, documenting and
    `loop0` ticked, and « provisions repositories »; Repos › Provisioning by clients names one root; public is off.
 3. Second Brain GD runs; loop0 is in ⌁ MCP and its **Test** is green.
@@ -53,6 +53,10 @@ Nothing in this plan opens a port, changes a tunnel, or touches another reposito
 | E2E-15 | Stop and interrupt | `stop_session` `mode: interrupt`, then `mode: stop` with a reason | interrupt keeps it running; stop keeps its conversation and Brain key, header says who and why | `test_loop51` stop tests |
 | E2E-16 | Remote Control | the owner opens claude.ai/code or the Claude app | a session named « <group> · <name> » is there and answers | not automatable: claude.ai's side (`session_status` stays `unverified` by design) |
 | E2E-17 | Cleaning up | owner's OK, by hand: delete the repository on GitHub, **Disconnect** it in Repos, remove its folder | none of them left; the client's other repositories untouched | none: no tool deletes a repository |
+| E2E-20 | Governed terminal off by default | ChatGPT calls `my_profile`, then `start_terminal` | `terminal.on` false with `why`; `start_terminal` refused; no session | `test_loop56 test_off_until_both_locks_and_said_why` |
+| E2E-21 | Governed terminal: injection refused | after the two locks, `terminal_run` `ls \| sh`, `cat ../x`, `cat .env` | each refused with its rule; nothing ran; each in the audit | `test_injection_is_refused_with_its_rule`, `test_paths_stay_inside_the_repository` |
+| E2E-22 | Governed terminal: MCP Tunnel Manager | `start_terminal`, `terminal_run mcp-tunnel-manager`, `read_screen`, `terminal_keys` `q`, `stop_session` | its dashboard as text; `q` → exit 0; the terminal shows « ChatGPT runs: mcp-tunnel-manager » | `test_a_curses_program_draws_and_takes_keys`; `tools/demo_terminal.py` (real program, isolated engine) |
+| E2E-23 | Governed terminal: isolation | a second client, or an agent, on that terminal; the client on your shell | refused every time | `IsolationTest` |
 
 E2E-13 creates a second repository: run it only if the owner wants the resume tested for real; the automated test
 covers the rule.
@@ -73,6 +77,8 @@ Fill one line per check, with its kind of evidence. A check is « passed » only
 | E2E-13 to E2E-15 | automated only | engine tests | — | — |
 | E2E-16 | observed, not proven automatically | the owner, on the session's terminal | the Loop 54 session's terminal shows Claude Code's Remote Control confirmation for claude.ai (reported by the owner, 2026-12-04). Agent Manager's `session_status` still says `unverified`, by design: it cannot see claude.ai. Open it on claude.ai/code or the Claude app to close this check | 2026-12-04 |
 | E2E-17 | not run | — | nothing to clean: nothing was created | — |
+| E2E-20 to E2E-23 | automated, and real in an isolated engine | `test_loop56`; `tools/demo_terminal.py` with the real MCP Tunnel Manager (temporary HOME, own engine and tmux; no tunnel started or stopped) | see `docs/loops/loop-056-report.json` | 2026-12-05 |
+| E2E-20 to E2E-23 through ChatGPT | not run | — | waits for the owner to enable it after review | — |
 
 E2E-10 to E2E-12 count for the strict launch and real MCP use, **not** for a provisioned repository: they must be run
 again there.

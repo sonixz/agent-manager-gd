@@ -14,7 +14,13 @@ const LEVEL_BADGE := {  # Loop 24: the permission level, when it is not « auto 
 	"full": ["⚠ no permission", "Never asks. Your keys, ~/.ssh and .env files stay out of reach of its file tools; a script it runs is not stopped"],
 	"config": ["your config", "Agent Manager passes no permission option: your own Claude Code or Codex settings decide"],
 }
-const TOOL_BADGE := {"claude": ["✻", Color("d97757")], "codex": ["◎", Color("10a37f")], "shell": ["❯", Color("8b98a8")]}
+const TOOL_BADGE := {"claude": ["✻", Color("d97757")], "codex": ["◎", Color("10a37f")], "shell": ["❯", Color("8b98a8")],
+	"terminal": ["▣", Color("e0b354")]}   # Loop 56: a governed terminal (a client's, allowlisted programs only)
+
+
+## A terminal, not an agent: a shell, or (Loop 56) a governed terminal. No conversation, level, Brain or resume.
+static func plain(tool: String) -> bool:
+	return tool == "shell" or tool == "terminal"
 # On a line there is room for a word, not a sentence.
 const LINE_LEVEL := {"ask": "asks", "edits": "edits", "full": "⚠", "config": "config"}
 const LINE_STATE := {"waits for your OK": "your OK", "asks you something": "asks you", "gone · Resume brings it back": "gone", "writing its summary": "summary"}
@@ -88,14 +94,14 @@ func setup(s: Dictionary, selected: bool, activity: Array, line := false) -> voi
 	top.add_child(name)
 	top.add_child(_label(_ago(float(s.get("since", 0))), AmTheme.col("FAINT"), 11))
 	var lv := str(s.get("level", "auto"))
-	if str(s.get("tool", "")) != "shell" and lv in LEVEL_BADGE:
+	if not plain(str(s.get("tool", ""))) and lv in LEVEL_BADGE:
 		var b: Array = LEVEL_BADGE[lv]
 		var lm := _label(b[0], AmTheme.col("WARM") if lv == "full" else AmTheme.col("MUTED"), 11, 650 if lv == "full" else 400)
 		lm.mouse_filter = MOUSE_FILTER_PASS
 		lm.tooltip_text = b[1]
 		top.add_child(lm)
 	var access := str(s.get("access", "open"))
-	if str(s.get("tool", "")) != "shell" and access in ["contained", "readonly"]:   # Loop 29
+	if not plain(str(s.get("tool", ""))) and access in ["contained", "readonly"]:   # Loop 29
 		var sys_on := bool(s.get("os_sandbox", false))
 		var am := _label(("■ " if sys_on else "▣ ") + ("contained" if access == "contained" else "read only"), AmTheme.col("MUTED"), 11)
 		am.mouse_filter = MOUSE_FILTER_PASS
@@ -119,7 +125,8 @@ func setup(s: Dictionary, selected: bool, activity: Array, line := false) -> voi
 	v.add_child(_label("%s · %s" % [s["tool_label"], activity[1]], acc if attention or str(s.get("activity", "")) == "working" else AmTheme.col("MUTED"), 12))
 	var msg := str(s.get("message", "")).replace("\n", " ").strip_edges()
 	if msg != "":
-		var m := _label(("runs " + msg) if str(s["tool"]) == "shell" else "“%s”" % msg, AmTheme.col("MUTED"), 11)
+		var tool := str(s["tool"])   # a governed terminal says « runs menu » or « last: exit 0 » itself (Loop 56)
+		var m := _label(("runs " + msg) if tool == "shell" else msg if tool == "terminal" else "“%s”" % msg, AmTheme.col("MUTED"), 11)
 		m.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		m.custom_minimum_size = Vector2(10, 0)
 		v.add_child(m)
@@ -154,7 +161,7 @@ func _setup_line(s: Dictionary, selected: bool, activity: Array) -> void:
 	var acc: Color = activity[0]
 	var act := str(s.get("activity", ""))
 	var attention := act in ["approval", "waiting"]
-	var agent := str(s.get("tool", "")) != "shell"
+	var agent := not plain(str(s.get("tool", "")))
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = AmTheme.col("PANEL_2") if selected else (Color(acc, 0.10) if attention else Color(AmTheme.col("PANEL"), 0.0))
 	sb.border_color = AmTheme.col("MINT") if selected else (acc.darkened(0.15) if attention else Color(0, 0, 0, 0))
@@ -220,7 +227,7 @@ func _setup_line(s: Dictionary, selected: bool, activity: Array) -> void:
 
 ## Everything a tile shows, for a line's tooltip.
 func _details(s: Dictionary, activity: Array) -> String:
-	var agent := str(s.get("tool", "")) != "shell"
+	var agent := not plain(str(s.get("tool", "")))
 	var since := _ago(float(s.get("since", 0)))
 	var lines := PackedStringArray(["%s · %s · %s%s" % [s["name"], s["tool_label"], activity[1], (" · " + since) if since != "" else ""]])
 	var msg := str(s.get("message", "")).replace("\n", " ").strip_edges()
@@ -271,7 +278,7 @@ func _animate(act: String, attention: bool) -> void:
 
 ## The ✦ light (main calls it at each Brain check): its look, its details on hover, a glow when it just used the Brain.
 func set_brain(info: Dictionary, glow: bool) -> void:
-	var look := brain_look(info, str(data.get("tool", "")) != "shell")
+	var look := brain_look(info, not plain(str(data.get("tool", ""))))
 	brain_mark.text = look[0]
 	brain_mark.add_theme_color_override("font_color", look[1])
 	brain_mark.tooltip_text = look[2]
