@@ -2106,6 +2106,18 @@ for i in range(600):
 			main.set_view("keys")
 			await wait(3.0)
 			await shot("keys-secrets")
+			# the page scrolls down to the vault's « Give to a session… » (owner, 2026-12-09: « je peux pas scroller down »)
+			var ks: ScrollContainer = main.content.find_child("KeysScroll", true, false)
+			var reach := "no KeysScroll"
+			if ks != null:
+				ks.scroll_vertical = 100000
+				await wait(0.8)
+				var gives: Array = main.keys_list.find_children("*", "OptionButton", true, false).filter(func(o: OptionButton) -> bool: return o.item_count > 0 and o.get_item_text(0).begins_with("Give to a session"))
+				var view_r := Rect2(ks.global_position, ks.size)
+				var seen := gives.filter(func(o: OptionButton) -> bool: return view_r.encloses(o.get_global_rect()))
+				reach = "scrolled %d px of %d; %d « Give to a session… », %d inside the window" % [ks.scroll_vertical, int(ks.get_v_scroll_bar().max_value), gives.size(), seen.size()]
+			report.append("keys: " + reach)
+			await shot("keys-scrolled")
 			# New session from a connected repository: its folder and its key come with it, a secret ticked, the Brain, a branch of its own
 			var rp: Dictionary = await main.engine.call_api("POST", "/repos", {"url": "git@github.com:acme/acme-store.git", "local_path": code.path_join("acme-store")})
 			await main.engine.call_api("POST", "/repos/%s/check" % rp["id"], {})

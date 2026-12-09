@@ -5914,8 +5914,15 @@ The sessions given it no longer get it from their next start; a program already 
 
 
 func _keys_view() -> Control:
+	# it scrolls, like the other pages: its third step (the vault, « Give to a session… ») and the Brain's keys sit
+	# below the first two steps, out of a window's height (owner, 2026-12-09: « je peux pas scroller down »)
+	var scroll := ScrollContainer.new()
+	scroll.name = "KeysScroll"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
+	v.size_flags_horizontal = SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 12)
+	scroll.add_child(v)
 	var title := Label.new()
 	title.text = "Keys"
 	title.add_theme_font_size_override("font_size", 18)
@@ -5927,7 +5934,7 @@ func _keys_view() -> Control:
 	keys_list = VBoxContainer.new()
 	keys_list.add_theme_constant_override("separation", 0)
 	v.add_child(keys_list)
-	return v
+	return scroll
 
 
 ## One step of the Keys page: the rail (its number, done or waiting) on the left; its title, its pill, what it opens
