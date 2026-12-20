@@ -422,4 +422,6 @@ class Provisioner:
         cur = self.s.mcp_clients.get(client["id"])
         if rid not in cur["repos"]:   # the repository it made, and only it: its level, cap and profile stay
             self.s.mcp_clients.set(client["id"], repos=cur["repos"] + [rid])
-        return {"detail": "ticked for " + cur["name"] + ": start_session may use it (repo " + rid + ")"}
+        trusted = self.s.trust.add_provisioned(rid, client["id"])   # Loop 55: only if the owner's policy says so
+        return {"detail": "ticked for " + cur["name"] + ": start_session may use it (repo " + rid + ")"
+                + ("; Claude Code will trust its folder (the owner's policy for provisioned repositories)" if trusted else "")}

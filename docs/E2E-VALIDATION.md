@@ -52,6 +52,8 @@ Nothing in this plan opens a port, changes a tunnel, or touches another reposito
 | E2E-14 | Idempotence | `provision_repo` again on the done name | nothing changes; same `provision` id | `test_called_again_it_does_nothing_twice` |
 | E2E-15 | Stop and interrupt | `stop_session` `mode: interrupt`, then `mode: stop` with a reason | interrupt keeps it running; stop keeps its conversation and Brain key, header says who and why | `test_loop51` stop tests |
 | E2E-16 | Remote Control | the owner opens claude.ai/code or the Claude app | a session named « <group> · <name> » is there and answers | not automatable: claude.ai's side (`session_status` stays `unverified` by design) |
+| E2E-18 | Trust, not pre-authorized (Loop 55) | a new repository not ticked in Repos › Claude Code's trust; `start_session` there | `list_sessions`: `awaiting_trust`, never `working`; `session_status` › `launch.workspace_trust.state: awaiting_trust`; **Trust this folder** in the app, then it starts | `test_loop55 test_not_ticked_it_awaits_trust_never_working_then_the_owner_approves` |
+| E2E-19 | Trust, pre-authorized (Loop 55) | tick the repository (or « provisioned too » before E2E-07), then `start_session` there | no question; `launch.workspace_trust.launch.state: pre_trusted` (or `trusted`); a worktree session asks nothing either | `test_ticked_the_first_session_starts_without_a_question`, `test_a_worktree_of_a_ticked_repository_uses_its_main_checkout` |
 | E2E-17 | Cleaning up | owner's OK, by hand: delete the repository on GitHub, **Disconnect** it in Repos, remove its folder | none of them left; the client's other repositories untouched | none: no tool deletes a repository |
 
 E2E-13 creates a second repository: run it only if the owner wants the resume tested for real; the automated test
@@ -73,6 +75,7 @@ Fill one line per check, with its kind of evidence. A check is « passed » only
 | E2E-13 to E2E-15 | automated only | engine tests | — | — |
 | E2E-16 | observed, not proven automatically | the owner, on the session's terminal | the Loop 54 session's terminal shows Claude Code's Remote Control confirmation for claude.ai (reported by the owner, 2026-12-04). Agent Manager's `session_status` still says `unverified`, by design: it cannot see claude.ai. Open it on claude.ai/code or the Claude app to close this check | 2026-12-04 |
 | E2E-17 | not run | — | nothing to clean: nothing was created | — |
+| E2E-18, E2E-19 | real, disposable local repositories | the real Claude Code 2.1.337 and the owner's real `~/.claude.json`, an engine of its own (temporary data folder, private tmux socket), two throw-away local repositories (nothing on GitHub) | ticked: `pre_trusted`, started with no question, `idle`; its worktree: no question; not ticked: `awaiting_trust`, nothing written by the engine; **Approve**: Claude Code started and recorded the trust itself. To be run again on a repository provisioned by ChatGPT | 2026-12-05 |
 
 E2E-10 to E2E-12 count for the strict launch and real MCP use, **not** for a provisioned repository: they must be run
 again there.

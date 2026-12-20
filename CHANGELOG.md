@@ -5,6 +5,19 @@ Newest first.
 
 ## Unreleased: alpha
 
+### Claude Code's trust question, answered by your policy or shown as such (Loop 55)
+- A new session no longer looks active while Claude Code asks « Yes, I trust this folder »: it says « asks to trust
+  its folder » (`awaiting_trust` in `list_sessions`, `session_status` and `wait_for_session`), and the app shows
+  « Trust this folder », which answers that question only, for that session's folder, after reading it on the screen.
+  (Enter alone would answer « No, exit »: Claude Code 2.1.337's default.)
+- Repos › Claude Code's trust (off by default): tick the connected repositories Claude Code may trust without asking,
+  and optionally « repositories provisioned for a client too ». Before a Claude Code session starts in one (its
+  folder, a subfolder or a worktree), Agent Manager checks the repository's main checkout (no link on its path, its
+  own `.git` folder, owned by you, not a home or a root) and sets that one key in Claude Code's own file
+  (`projects["<repository root>"].hasTrustDialogAccepted`, the method Claude Code's documentation gives), nothing
+  else in the file changed. Every decision is written to `audit/workspace-trust.jsonl`. Never
+  `--dangerously-skip-permissions`: levels and permissions are unchanged.
+
 ### Practical docs for driving Agent Manager from outside (Loop 54)
 - Two new How-to guides, with screenshots of the real app: « Let ChatGPT start a session with everything on » (what
   its sessions start with, `require`, what was asked, applied and verified) and « Let ChatGPT make a new project »
