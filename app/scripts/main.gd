@@ -19,6 +19,8 @@ const SecretView := preload("res://scripts/secret_view.gd")
 const SecretWidgets := preload("res://scripts/secret_widgets.gd")
 const KeyWidgets := preload("res://scripts/key_widgets.gd")
 const McpView := preload("res://scripts/mcp_view.gd")
+const TunnelsService := preload("res://modules/tunnels/tunnels_service.gd")   # Loop 59: a module of its own
+const TunnelsPanel := preload("res://modules/tunnels/tunnels_panel.gd")
 const McpWidgets := preload("res://scripts/mcp_widgets.gd")
 const ClientWidgets := preload("res://scripts/client_widgets.gd")
 const ACT_KEYS := ["working", "approval", "waiting", "done", "idle", "exited", "missing"]
@@ -358,6 +360,7 @@ const MANAGERS := [
 	["experts", "✦ Experts", "✦", "Experts: skills (the open Agent Skills standard) and the experts made of them, launched in Claude Code or Codex"],
 	["repos", "⎇ Repos", "⎇", "Connected repositories and their deploy keys"],
 	["mcp", "⌁ MCP", "⌁", "Your MCP servers: add one by its address, test it, give it to the sessions you choose, start a session with it"],
+	["tunnels", "⇄ Tunnels", "⇄", "Your tunnels, as MCP Tunnel Manager sees them: health, port, errors; start or stop only the ones you tick"],
 ]
 
 const DEFAULT_KEYS := {"palette": "Ctrl+K", "new": "Ctrl+N", "focus": "Ctrl+F", "grid": "Ctrl+G", "board": "Ctrl+B",
@@ -1854,7 +1857,7 @@ func _render_list() -> void:
 		if r[0] == "session" and cards.get(r[1]) == r[3]:
 			cards.erase(r[1])
 	rows = next
-	empty_label.visible = sessions.is_empty() and view not in ["history", "repos", "keys", "usage", "sandboxes", "online", "experts", "setup", "shortcuts", "connect", "permissions", "mcp"]
+	empty_label.visible = sessions.is_empty() and view not in ["history", "repos", "keys", "usage", "sandboxes", "online", "experts", "setup", "shortcuts", "connect", "permissions", "mcp", "tunnels"]
 
 
 func _row(w: Array) -> Control:
@@ -2384,7 +2387,7 @@ func set_view(v: String) -> void:
 	if v == "setup":
 		_setup_read()
 	content.modulate.a = 0.6  # the new view is there at once, a little soft, then sharp: it was 0.18 s from nothing, read as a delay
-	empty_label.visible = sessions.is_empty() and v not in ["history", "repos", "keys", "usage", "sandboxes", "online", "experts", "setup", "shortcuts", "connect", "permissions", "mcp"]
+	empty_label.visible = sessions.is_empty() and v not in ["history", "repos", "keys", "usage", "sandboxes", "online", "experts", "setup", "shortcuts", "connect", "permissions", "mcp", "tunnels"]
 	_layout_view()
 	create_tween().tween_property(content, "modulate:a", 1.0, 0.08)
 	_render_header()
@@ -2434,7 +2437,7 @@ func _park_all() -> void:
 func _layout_view() -> void:
 	_park_all()
 	_mount_orchestrator.call_deferred()
-	if sessions.is_empty() and view not in ["history", "repos", "keys", "usage", "sandboxes", "online", "experts", "setup", "shortcuts", "connect", "permissions", "mcp"]:
+	if sessions.is_empty() and view not in ["history", "repos", "keys", "usage", "sandboxes", "online", "experts", "setup", "shortcuts", "connect", "permissions", "mcp", "tunnels"]:
 		return
 	match view:
 		"focus":
@@ -2472,6 +2475,8 @@ func _layout_view() -> void:
 			if not mcp_last.is_empty():
 				_render_mcp.call_deferred()
 			_load_mcp()
+		"tunnels":
+			content.add_child(_tunnels_view())
 		"usage":
 			content.add_child(_usage_view())
 			_load_usage()
@@ -5781,6 +5786,44 @@ func _load_usage() -> void:
 # ------------------------------------------------------------------ ⌁ MCP (Loop 49a)
 ## Owner, 2026-11-15: « J'aimerais ça être capable de le brancher en MCP… de partir une session avec. Puis même que ça
 ## soit scalable ». The page: four tiles, a drawn card per server with what can be done with it, and the form to add one.
+# ------------------------------------------------------------------ tunnels (Loop 59): the module in app/modules/tunnels
+var tunnels_panel = null
+
+
+func _tunnels_view() -> Control:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tunnels_panel = TunnelsPanel.new(TunnelsService.new(engine), _toast, _ask_name)
+	scroll.add_child(tunnels_panel)
+	tunnels_panel.reload()
+	return scroll
+
+
+## A confirmation that needs a name typed back (a tunnel's): done(typed) runs only on OK.
+func _ask_name(text: String, name: String, done: Callable) -> void:
+	var d := ConfirmationDialog.new()
+	d.title = "Confirm"
+	var v := VBoxContainer.new()
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 420
+	v.add_child(l)
+	var e := LineEdit.new()
+	e.placeholder_text = name
+	v.add_child(e)
+	d.add_child(v)
+	d.get_ok_button().disabled = true
+	e.text_changed.connect(func(t: String) -> void: d.get_ok_button().disabled = t.strip_edges() != name)
+	d.confirmed.connect(func() -> void: done.call(e.text.strip_edges()))
+	d.visibility_changed.connect(func() -> void:
+		if not d.visible:
+			d.queue_free())
+	add_child(d)
+	d.popup_centered()
+	e.grab_focus()
+
+
 func _mcp_view() -> Control:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

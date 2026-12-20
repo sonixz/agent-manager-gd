@@ -91,6 +91,8 @@ flowchart TB
   sessions --> trust["engine/workspace_trust.py · Claude Code's trust"]
   sessions --> term["engine/terminal.py, terminal_runner.py · governed terminals"]
   sessions --> life["engine/lifecycle.py · close, restore, cleanup plan/apply"]
+  sessions --> creds["engine/credentials.py · credentials by name, configured or verified"]
+  sessions --> tun["engine/tunnels.py · MCP Tunnel Manager through its command line"]
   life --> sgit
   sessions --> store[("store.py · SQLite in AGMGD_HOME")]
   repos --> sgit["engine/safegit.py · git without the repository's programs"]

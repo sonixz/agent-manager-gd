@@ -195,6 +195,8 @@ class Sessions:
         self.lifecycle = Lifecycle(self)       # Loop 57: close, restore, cleanup plan/apply, real last activity
         from .credentials import Credentials
         self.credentials = Credentials(self)   # Loop 58: credentials by reference, configured vs verified, rotation
+        from .tunnels import Tunnels
+        self.tunnels = Tunnels(self)           # Loop 59: MCP Tunnel Manager through its own command line (owner only)
         self.keys_store = Keys(self.home)
         from .vault import Vault
         self.vault = Vault(self.home, self.keys_store)   # named secrets, given session by session (Loop 39)

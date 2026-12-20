@@ -84,6 +84,10 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
   (`engine/safegit.py`). A finish that would merge is refused, with the key names, when the repository's config names
   a filter, merge or diff driver: you merge such a branch yourself. A folder outside a ticked repository is trusted
   only if that repository lists it in `git worktree list`: a `.git` file that merely points at it is refused.
+- **Tunnels** (Loop 59): Agent Manager reads MCP Tunnel Manager through its own command line, with a reduced
+  environment, and shows key sources by kind only. It acts only on a managed tunnel you ticked, with its name typed
+  back, through the manager's own command (its refusals and audit kept). The program must be yours, executable and not
+  writable by others; no versioned path is written. No MCP tool or client route reaches tunnels.
 - **Credentials for clients' sessions** (Loop 58): a client names secrets, it never receives one. You tick on its
   card which vault entries (by name) it may give its sessions; a name not ticked or not in the vault refuses the
   start. The value reaches the session's environment through the single-use ticket launcher. `session_credentials`

@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "agent-manager-gd",
+  "loopId": "loop-059",
+  "summary": "⇄ Tunnels on am/agent-manager-gd-loops-55-59-autonomie-m-2 (not merged), after a read-only audit of sonixz/mcp-tunnel-manager (main 7052cd5). Reuse through its command line, not a rewrite: engine/tunnels.py reads list/external/status --json and acts with its own start|stop|restart NAME --yes (its refusals and audit kept), with a reduced environment, outputs to files (a tunnel-client left running cannot hold the call), key sources by kind only. Agent Manager adds its own consent: a managed tunnel ticked by the owner (none by default), its name typed back, no second instance, one action at a time, audit/tunnels.jsonl. The manager is found without any versioned path and must be the user's, executable, not writable by others. Owner API only: no MCP tool, no client route. A standalone Godot module (app/modules/tunnels: service + drawn panel) is integrated in Agent Manager only. Tested against a stand-in of the CLI; the real manager and the active tunnels were not run or touched.",
+  "delivered": [
+    "engine/tunnels.py (find, policy, state, act, audit) wired as sessions.tunnels; owner routes GET /tunnels, POST /tunnels/policy, POST /tunnels/<name>/start|stop|restart.",
+    "app/modules/tunnels/tunnels_service.gd and tunnels_panel.gd; ⇄ Tunnels in the top bar (main.gd) with a typed-name confirmation.",
+    "tests/python/test_loop59.py (8 tests, stand-in CLI); headless cases in tools_setup_check.gd; showcase step loop59-tunnels with tools/showcase/fake_tunnel_manager.py (fictional).",
+    "docs/TUNNELS.md, README.md, CHANGELOG.md, SECURITY.md, ARCHITECTURE.md, E2E-VALIDATION.md (E2E-31, 32); captures docs/loops/loop-059/."
+  ],
+  "changedFiles": [
+    "engine/tunnels.py",
+    "engine/sessions.py",
+    "engine/api.py",
+    "app/modules/tunnels/tunnels_service.gd",
+    "app/modules/tunnels/tunnels_panel.gd",
+    "app/scripts/main.gd",
+    "app/tools_setup_check.gd",
+    "app/tools_showcase.gd",
+    "tools/showcase/fake_tunnel_manager.py",
+    "tests/python/test_loop59.py",
+    "docs/TUNNELS.md",
+    "README.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "docs/ARCHITECTURE.md",
+    "docs/E2E-VALIDATION.md",
+    "docs/loops/loop-059-mission.md",
+    "docs/loops/loop-059-report.json",
+    "docs/loops/loop-059/tunnels-panel.webp",
+    "docs/loops/loop-059/tunnels-confirm.webp"
+  ],
+  "decisions": [
+    "Reuse through the CLI (--json, --yes) rather than importing its Python package (assumed)",
+    "Agent Manager's own consent (tick + typed name) on top of the manager's --yes (assumed)",
+    "Tunnels reachable by the owner only: no MCP tool, no client route (assumed)",
+    "The real manager is not run in tests or captures: even its read commands write its state folder (established in the audit)"
+  ],
+  "tests": [
+    {
+      "command": "python3 -m unittest tests.python.test_loop59",
+      "result": "passed",
+      "notes": "8 tests against a stand-in: tunnels, health, ports, external shown; key sources by kind only; only read commands at load; nothing actionable by default; not found; untrusted program refused; unticked, wrong name, watched, second instance refused and audited; the manager's refusal (exit 2) reported; a tunnel left running does not hold the call; owner API, no MCP tool"
+    },
+    {
+      "command": "godot --headless --path app --script res://tools_setup_check.gd",
+      "result": "passed",
+      "notes": "193 passed, 0 failed (4 new tunnel cases)"
+    },
+    {
+      "command": "godot --headless --check-only (main.gd, tools_showcase.gd, tunnels_panel.gd)",
+      "result": "passed",
+      "notes": "no parse error"
+    },
+    {
+      "command": "python3 -m unittest discover -s tests/python -t . (snapshot, TMUX unset)",
+      "result": "failed",
+      "notes": "373 run: 371 OK, 1 skipped, 1 failure in test_repos test_the_list_runs_no_git_and_the_folder_is_read_aside (a wall-clock comparison: WSL stepped back 38 s); it passed 3 times out of 3 alone. test_loop59 was rerun on the final tree after two changes (output to files, name decoding): 8 OK"
+    },
+    {
+      "command": "SHOW_OUT=docs/loops/loop-059 tools/showcase.sh loop59-tunnels",
+      "result": "passed",
+      "notes": "the real app on a private virtual display with the fictional stand-in: panel and typed-name confirmation"
+    },
+    {
+      "command": "E2E-31/32 with the real MCP Tunnel Manager",
+      "result": "not_run",
+      "notes": "after merge and engine restart; E2E-32 only on a test tunnel the owner chooses"
+    }
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "Owner review; merge through push-main with the owner's OK; engine restart by the owner.",
+    "E2E-31 with the real manager (read-only), E2E-32 on a test tunnel the owner chooses.",
+    "A versioned JSON contract in mcp-tunnel-manager would make this adapter safer against its changes (its repository, not this one).",
+    "Reuse of the module in Second Brain GD and Loop0 Mission Control (out of scope)."
+  ],
+  "recommendedNextSteps": [
+    "Owner review of the branch (55, 56, 56a, 57, 58, 59) and the E2E plan before deployment."
+  ],
+  "reportedAt": "2026-12-20",
+  "submittedBy": "Claude Code session 5519f5b2"
+}

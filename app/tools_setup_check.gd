@@ -14,6 +14,7 @@ const Sbx := preload("res://scripts/sandbox_view.gd")
 const Sec := preload("res://scripts/secret_view.gd")
 const SecW := preload("res://scripts/secret_widgets.gd")
 const Mcp := preload("res://scripts/mcp_view.gd")
+const Tun := preload("res://modules/tunnels/tunnels_service.gd")
 
 var failed := 0
 var passed := 0
@@ -461,6 +462,14 @@ func _repo_cases() -> void:
 ## The Sandboxes page's inventory (scripts/sandbox_view.gd): states, order, a sandbox's life as a bar, the tiles.
 ## Loops 49a and 49b: the owner's MCP servers, in words.
 func _mcp_cases() -> void:
+	check("tunnels: health in a word and a colour", Tun.health({"verdict": "healthy"}) == ["healthy", "MINT"]
+		and Tun.health({"verdict": "stopped", "live": false, "instances": 0})[1] == "FAINT"
+		and Tun.health({"verdict": "mcp_down"})[1] == "WARN" and Tun.health({"verdict": "crashed"})[1] == "ERROR")
+	check("tunnels: watched or adopted is read-only, said so", Tun.kind_words({"managed": false, "kind": "watched"}) == "watched (read-only)"
+		and Tun.why_not({"managed": false}).begins_with("Read-only") and Tun.why_not({"managed": true, "allowed": false}).begins_with("Tick"))
+	check("tunnels: a key by its kind only", Tun.key_words("env") == "key from a variable" and Tun.key_words("") == "no key source")
+	check("tunnels: the summary counts the others running here", Tun.summary({"tunnels": [{"verdict": "healthy"}, {}], "external": [{}]})
+		== "2 tunnels registered, 1 healthy, 1 other running here (not registered)")
 	check("mcp: a name agents can call", Mcp.name_problem("loop0") == "" and Mcp.name_problem("Loop 0") != "" and Mcp.name_problem("second-brain") != "")
 	check("mcp: a name typed freely is tidied", Mcp.tidy_name(" Loop 0.io ") == "loop-0-io")
 	check("mcp: https, or http on this computer only, no login", Mcp.address_problem("https://loop0.example/mcp") == ""

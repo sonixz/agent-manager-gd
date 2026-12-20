@@ -64,6 +64,8 @@ Nothing in this plan opens a port, changes a tunnel, or touches another reposito
 | E2E-26 | Cleanup plan and apply (Loop 57) | `cleanup_plan` `idle_more_than_h: 72`, `mine: true`; `cleanup_apply` with a wrong phrase, then the right one | the plan changes nothing; protected ones in `left_alone` with why; wrong phrase refused; a session used meanwhile skipped; nothing deleted | `test_plan_is_a_dry_run_apply_needs_the_phrase_and_checks_again` |
 | E2E-28 | Secrets by name (Loop 58) | tick a vault name on ChatGPT's card; `start_session` with `secrets` (ticked, not ticked, not in the vault) | given by name; refused with why, nothing started; the value appears in no answer or audit | `test_loop58 SecretsByName` |
 | E2E-29 | Configured vs verified (Loop 58) | `session_credentials` before and after its start; change the value in Keys | configured, then verified once handed; `stale` after the change | `test_handed_at_start_is_verified_then_stale_after_a_rotation_in_the_vault` |
+| E2E-31 | Tunnels seen (Loop 59) | open ⇄ Tunnels with the real MCP Tunnel Manager | each tunnel with health, port and errors as `mcp-tunnel-manager list`/`status` say; key sources by kind only; the external ones read-only | `test_loop59 Seeing` (stand-in) |
+| E2E-32 | Tunnels driven (Loop 59) | tick a managed test tunnel, restart it, name typed back; try an unticked or watched one | done through the manager, audited; refused with why; never a second instance | `test_loop59 Acting` (stand-in) |
 | E2E-30 | Brain key rotation and restore (Loop 58) | `rotate_brain_key` running, then stopped; close and restore | refused while running; rotated (old revoked); restored with a new key, configured | `BrainKey` |
 | E2E-27 | Protections (Loop 57) | a busy session, a service, Remote Control, a dirty or unpushed folder, a kept one | `close_session` refused, each reason named | `Protections` |
 
@@ -91,6 +93,8 @@ Fill one line per check, with its kind of evidence. A check is « passed » only
 | E2E-20 to E2E-23 through ChatGPT | not run | — | waits for the owner to enable it after review | — |
 | E2E-24 to E2E-27 | automated, and the real app on a private display | `test_loop57`; `tools/showcase.sh loop57-cleanup` (fictional workspace, own engine and tmux) | see `docs/loops/loop-057-report.json` and `docs/loops/loop-057/` | 2026-12-20 |
 | E2E-28 to E2E-30 | automated | `test_loop58` (an engine and a vault of its own) | see `docs/loops/loop-058-report.json` | 2026-12-20 |
+| E2E-31, E2E-32 | automated | `test_loop59` (a stand-in of the manager's command line) | see `docs/loops/loop-059-report.json` | 2026-12-20 |
+| E2E-31, E2E-32 with the real manager | not run | — | after merge, engine restart; E2E-32 only on a test tunnel the owner chooses, never an active one without their OK | — |
 | E2E-28 to E2E-30 through ChatGPT | not run | — | after merge, engine restart and the owner ticking a secret on ChatGPT's card | — |
 | E2E-24 to E2E-27 through ChatGPT | not run | — | after merge, engine restart and the owner choosing Lifecycle on ChatGPT's card | — |
 

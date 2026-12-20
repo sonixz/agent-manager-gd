@@ -164,6 +164,12 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(201, sessions.github_create(str(b.get("name", "")), str(b.get("visibility", "private")),
                                                                    str(b.get("description", "")), str(b.get("local_path", "")),
                                                                    bool(b.get("write", True))))
+                if parts == ["tunnels"] and method == "GET":   # Loop 59: owner only; no client route, no MCP tool
+                    return self._reply(200, sessions.tunnels.state(fresh=parse_qs(url.query).get("fresh", [""])[0] == "1"))
+                if parts == ["tunnels", "policy"] and method == "POST":
+                    return self._reply(200, sessions.tunnels.set_policy(self._body()))
+                if len(parts) == 3 and parts[0] == "tunnels" and parts[2] in ("start", "stop", "restart") and method == "POST":
+                    return self._reply(200, sessions.tunnels.act(__import__("urllib.parse").parse.unquote(parts[1]), parts[2], str(self._body().get("confirm", ""))))
                 if parts == ["lifecycle"] and method == "GET":   # Loop 57: sessions by activity and age, protections, audit
                     f = self._lifecycle_filters(parse_qs(url.query))
                     rows = sessions.lifecycle.select(f)

@@ -5,6 +5,14 @@ Newest first.
 
 ## Unreleased: alpha
 
+### ⇄ Tunnels: MCP Tunnel Manager inside Agent Manager (Loop 59, on its branch)
+- A new page shows the tunnels MCP Tunnel Manager knows: health, port, what each serves, who runs it, where its key
+  lives (by kind only), errors; the other tunnel-clients running here are shown, never adopted.
+- Start, stop and restart only for a managed tunnel you tick, the name typed back; the manager's own command does it,
+  with its refusals (one instance only) and its audit, plus Agent Manager's `audit/tunnels.jsonl`.
+- The manager is found without any versioned path (your choice, a variable, the PATH, a connected repository).
+  No MCP tool reaches tunnels. See docs/TUNNELS.md.
+
 ### Credentials by name, configured or verified (Loop 58, on its branch)
 - A client's card lists your vault's secrets by name: tick the ones it may give its sessions (none by default).
   `start_session` with `secrets` gives them by name; the value goes from your vault to the session at its start,

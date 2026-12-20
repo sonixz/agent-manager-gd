@@ -115,6 +115,8 @@ flowchart LR
   OpenAI's tunnel, which calls out: no port is opened. Each client has its own key and a level the engine checks on
   every call; it reads, or drives its own sessions in the repositories you tick, and makes a new private repository
   only if you allow it. See [docs/MCP.md](docs/MCP.md).
+- **Your tunnels, at a glance.** ⇄ Tunnels shows what MCP Tunnel Manager knows (health, port, errors), through its
+  own command line; start or stop only the managed tunnels you tick, the name typed back. See [docs/TUNNELS.md](docs/TUNNELS.md).
 
 The Second Brain and loop0 are companions, not requirements: Agent Manager runs the same without them. More in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
