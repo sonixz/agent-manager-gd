@@ -58,7 +58,8 @@ GIT_DENIED = ("-c", "-C", "--git-dir", "--work-tree", "--namespace", "--exec-pat
               "--ext-diff", "--textconv", "--upload-pack", "--receive-pack", "--exec", "-o", "--show-signature")
 # A repository's own config can make a read run a program (core.fsmonitor in status, diff.external and textconv in
 # diff/show/log, gpg.program through log.showSignature): those are turned off for every basics git command.
-GIT_SAFE = ["--no-pager", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "-c", "core.pager=cat"]
+GIT_SAFE = ["--no-pager", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "-c", "core.pager=cat",
+            "-c", "core.hooksPath=/dev/null", "-c", "diff.external="]   # filters: safegit.neutral(cwd), added per command
 SYSTEM_BIN = ("/usr/bin", "/bin")
 
 SECRET_NAME = re.compile(r"(?i)^(\.env(\..*)?|.*\.(pem|key|p12|pfx|jks|keystore|token|kdbx|asc|gpg)|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|"
@@ -296,11 +297,13 @@ class Terminals:
                                                      "--set-upstream-to", "-u", "--unset-upstream", "--edit-description")
                                                or not x.startswith("-") for x in argv[2:]):
                     raise Refused("git branch: listing only")
-                argv = [argv[0], *GIT_SAFE, argv[1], *(["--no-ext-diff", "--no-textconv"] if argv[1] in ("diff", "show", "log") else []),
+                from . import safegit
+                git_user_args = argv[1:]
+                argv = [argv[0], *GIT_SAFE, *safegit.neutral(cwd), argv[1], *(["--no-ext-diff", "--no-textconv"] if argv[1] in ("diff", "show", "log") else []),
                         *argv[2:]]
             if name in ("tail",) and any(x in ("-f", "-F", "--follow") or x.startswith("--follow") for x in argv[1:]):
                 raise Refused("tail: no -f (it never ends)")
-            self._check_paths(argv[1:] if name != "git" else argv[1 + len(GIT_SAFE):], cwd, root)
+            self._check_paths(argv[1:] if name != "git" else git_user_args, cwd, root)
             return {"argv": [basics[name]] + argv[1:], "program": name, "interactive": False,
                     "timeout_s": BASICS_TIMEOUT_S, "cwd": cwd}
         raise Refused(f"« {name} » is not on the owner's allowlist (my_profile terminal.programs and terminal.basics)")

@@ -36,6 +36,8 @@ import subprocess
 import threading
 import time
 
+from . import safegit
+
 POLICY_KEY = "workspace_trust_policy"
 DEFAULT_POLICY = {"repos": [], "provisioned": False}
 
@@ -124,14 +126,21 @@ def check_root(path: str) -> dict:
     g = os.lstat(os.path.join(norm, ".git")) if os.path.lexists(os.path.join(norm, ".git")) else None
     if g is None or stat.S_ISLNK(g.st_mode) or not stat.S_ISDIR(g.st_mode):
         raise ValueError("not the main checkout of a git repository (its .git is not a folder)")
-    out = subprocess.run(["git", "-C", norm, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
-                         capture_output=True, text=True, timeout=20)
+    out = safegit.run(norm, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", timeout=20,
+                      filters=False)
     lines = out.stdout.strip().splitlines()
     if out.returncode != 0 or len(lines) != 2:
         raise ValueError("git does not read it as a repository")
     if os.path.realpath(lines[0]) != norm or os.path.realpath(lines[1]) != os.path.join(norm, ".git"):
         raise ValueError("it is not the top of its own repository")
     return {"path": norm, "dev": st.st_dev, "ino": st.st_ino, "notes": notes}
+
+
+def registered_worktrees(root: str) -> set[str]:
+    """The worktrees the repository itself lists (git worktree list), each by its real path."""
+    out = safegit.run(root, "worktree", "list", "--porcelain", timeout=20, filters=False)
+    return {os.path.realpath(line[9:]) for line in out.stdout.splitlines() if line.startswith("worktree ")} \
+        if out.returncode == 0 else set()
 
 
 def same_folder(target: dict) -> bool:
@@ -355,9 +364,9 @@ class WorkspaceTrust:
         real_cwd = os.path.realpath(cwd)
         inside = real_cwd == target["path"] or real_cwd.startswith(target["path"] + "/")
         if not inside:
-            rc = subprocess.run(["git", "-C", real_cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                                capture_output=True, text=True, timeout=20)
-            inside = rc.returncode == 0 and os.path.realpath(rc.stdout.strip()) == os.path.join(target["path"], ".git")
+            rc = safegit.run(real_cwd, "rev-parse", "--path-format=absolute", "--git-common-dir", timeout=20, filters=False)
+            inside = rc.returncode == 0 and os.path.realpath(rc.stdout.strip()) == os.path.join(target["path"], ".git") \
+                and real_cwd in registered_worktrees(target["path"])   # a .git file elsewhere cannot claim to be one
         if not inside:
             return {"state": "refused", "repo": rid, "path": target["path"],
                     "detail": "the session's folder is neither inside the repository nor one of its worktrees"}

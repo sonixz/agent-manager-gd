@@ -309,6 +309,19 @@ class Launches(TrustBase):
         self.assertTrue(wait_for(lambda: self.s.get(d["id"])["activity"] == "awaiting_trust"))
         self.assertNotIn(other, self.cfg()["projects"])
 
+    def test_a_folder_that_only_claims_to_be_a_worktree_is_refused(self):
+        # consolidation 2026-12-20: a .git file elsewhere naming the repository is not one of its worktrees
+        rid, work = self.project()
+        self.s.trust.set_policy({"repos": [rid]})
+        forged = os.path.join(self.tmp, "forged")
+        os.makedirs(forged)
+        with open(os.path.join(forged, ".git"), "w") as f:
+            f.write("gitdir: " + os.path.join(work, ".git") + "\n")
+        out = self.s.trust.prepare("x", forged, rid)
+        self.assertEqual(out["state"], "refused")
+        self.assertIn("neither inside the repository nor one of its worktrees", out["detail"])
+        self.assertNotIn("hasTrustDialogAccepted", self.cfg()["projects"].get(work, {}))
+
     def test_a_folder_swapped_during_the_write_is_put_back(self):
         rid, work = self.project()
         self.s.trust.set_policy({"repos": [rid]})

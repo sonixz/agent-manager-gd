@@ -786,8 +786,8 @@ class Sessions:
     def _read_branch(self, cwd: str) -> str:
         import subprocess
         try:
-            out = subprocess.run(["git", "-C", cwd, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True,
-                                 text=True, timeout=3)
+            from . import safegit
+            out = safegit.run(cwd, "rev-parse", "--abbrev-ref", "HEAD", timeout=3, filters=False)
             name = out.stdout.strip() if out.returncode == 0 else ""
         except (OSError, subprocess.SubprocessError):
             name = ""
@@ -898,7 +898,8 @@ class Sessions:
         if need & {"brain", "document"} and not (self.store.get(rec["id"]) or {}).get("brain_client"):
             self.store.delete(rec["id"])   # Loop 52: the Brain gave no key: nothing was started, the worktree goes too
             if wt:
-                subprocess.run(["git", "-C", base, "worktree", "remove", "--force", wt], capture_output=True, timeout=30)
+                from . import safegit
+                safegit.run(base, "worktree", "remove", "--force", wt, timeout=30, filters=False)
             raise ValueError("not started, required but not possible: brain: the Second Brain gave no key (is it running?)")
         if requested is not None:
             self.store.update(rec["id"], launch_request=json.dumps({**requested, "require": sorted(need)}, ensure_ascii=False))
@@ -2645,7 +2646,8 @@ class Sessions:
     # ---------------------------------------------------------------- git worktrees (Loop 5C)
     @staticmethod
     def _git(cwd: str, *args: str, check: bool = True) -> str:
-        out = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, timeout=30)
+        from . import safegit   # Loop 56 hardening: no fsmonitor, hook, filter or external diff of the repository's
+        out = safegit.run(cwd, *args, timeout=30)
         if check and out.returncode != 0:
             raise ValueError("git " + args[0] + ": " + (out.stderr.strip() or out.stdout.strip())[:300])
         return out.stdout.strip()
@@ -2690,18 +2692,22 @@ class Sessions:
         if merge and st["commits_ahead"]:
             if self._git(st["base_repo"], "status", "--porcelain"):
                 raise ValueError("the main checkout has uncommitted changes: merge refused")
-            out = subprocess.run(["git", "-C", st["base_repo"], "merge", "--no-edit", st["branch"]], capture_output=True,
-                                 text=True, timeout=60)
+            from . import safegit
+            named = safegit.programs_in_config(st["base_repo"])
+            if named:   # an agent can write the shared .git/config: a merge would run what it names
+                raise ValueError("the repository's config names programs a merge could run (" + ", ".join(named[:5])
+                                 + "): merge it yourself after checking them")
+            out = safegit.run(st["base_repo"], "merge", "--no-edit", st["branch"], timeout=60, filters=False)
             if out.returncode != 0:
-                subprocess.run(["git", "-C", st["base_repo"], "merge", "--abort"], capture_output=True, timeout=30)
+                safegit.run(st["base_repo"], "merge", "--abort", timeout=30, filters=False)
                 raise ValueError("the merge conflicts; nothing was changed: " + (out.stdout + out.stderr).strip()[:300])
             merged = True
         self.tmux.kill(self.tmux_name(sid))
         self._git(st["base_repo"], "worktree", "remove", st["worktree"])
         deleted = False
         if delete_branch:
-            deleted = subprocess.run(["git", "-C", st["base_repo"], "branch", "-d", st["branch"]], capture_output=True,
-                                     timeout=30).returncode == 0  # -d: never deletes unmerged work
+            from . import safegit
+            deleted = safegit.run(st["base_repo"], "branch", "-d", st["branch"], timeout=30).returncode == 0  # -d: never deletes unmerged work
         self.store.update(sid, archived=1, archived_at=time.time(), cwd=st["base_repo"], worktree="")
         return {"merged": merged, "branch_deleted": deleted, "branch": st["branch"], "target": st["target"]}
 

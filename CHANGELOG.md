@@ -5,6 +5,15 @@ Newest first.
 
 ## Unreleased: alpha
 
+### Loops 55 and 56 together, and git that runs none of the repository's programs (Loop 56a, on its branch)
+- Loops 55 and 56 now live on one branch from main, both whole.
+- The diff review, a worktree's status, finishing a session, Repos and the trust check run git with the repository's
+  fsmonitor, hooks, filters, external diff, textconv and pager turned off, and without inherited `GIT_*` variables:
+  an agent that writes its repository's config can no longer make the app run a program. Finishing with a merge is
+  refused, with the reason, when the config names a merge, filter or diff driver.
+- Claude Code's trust: a folder that only points at a ticked repository with a `.git` file is refused; a real
+  worktree (listed by the repository) is still covered.
+
 ### Governed terminals for clients you allow (Loop 56, on its branch)
 - A client whose card says « opens terminals » (off by default) can open a **governed terminal** in a repository you
   opened to terminals, run the programs you allowlisted (MCP Tunnel Manager's dashboard, for one), read its screen,

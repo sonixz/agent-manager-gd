@@ -76,6 +76,14 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
   is printed in the terminal and written to `audit/terminal.jsonl`, masked. A client reaches only the terminals it
   started; your shells, agents and other clients' terminals never; a terminal is never lent. Threat model:
   [docs/MCP.md › Governed terminals](docs/MCP.md#governed-terminals-start_terminal-terminal_run-terminal_keys-terminal_status).
+- **Git the engine runs in a session's folder** (Loops 55–56 consolidation): a worktree shares its repository's
+  `.git`, so a session's agent can write its config, hooks and `.gitattributes`. Every git the engine runs there (the
+  diff review, a worktree's status, finishing a session, the Repos page, the trust check, a governed terminal's
+  `git`) turns off on its command line what would run a program: `core.fsmonitor`, hooks, the pager, external diff and
+  textconv, signature checks, and every filter driver the config names; inherited `GIT_*` variables are dropped
+  (`engine/safegit.py`). A finish that would merge is refused, with the key names, when the repository's config names
+  a filter, merge or diff driver: you merge such a branch yourself. A folder outside a ticked repository is trusted
+  only if that repository lists it in `git worktree list`: a `.git` file that merely points at it is refused.
 - **Agents and cloud machines**: through Agent Manager's MCP server an agent can only *ask* for a machine, its
   destruction or its exposure: the request waits in « They wait for you » and the engine does it only on your
   approval. It acts at once only on its own machines (pause, start within the budget, close to the internet), at most

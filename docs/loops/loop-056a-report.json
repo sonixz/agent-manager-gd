@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "agent-manager-gd",
+  "loopId": "loop-056a",
+  "summary": "Loops 55 (ef8318f) and 56 (546a13e) consolidated on am/agent-manager-gd-loops-55-59-autonomie-m-2 from local main aae331a (not merged into main). Their technical gate is closed by a new engine/safegit.py: every git the engine runs in a folder a session's agent can write (diff review, worktree status, finish, Repos, the trust check, a governed terminal's git) turns off fsmonitor, hooks, pager, external diff, textconv, signatures and every configured filter driver, and drops inherited GIT_* variables. A finish that would merge is refused, naming the keys, when the repository's config names a filter, merge or diff driver. Claude Code's trust refuses a folder that only points at a ticked repository through a .git file. The app was not launched in a window for this loop: its changes are engine-side; real use is not_run.",
+  "delivered": [
+    "f5daf30 and 24e3f98: Loop 55 then Loop 56 merged; conflicts (sessions.py, session_card.gd, CHANGELOG, E2E-VALIDATION, public/index.html) resolved keeping both.",
+    "engine/safegit.py: argv/run/env/neutral/programs_in_config.",
+    "review.py, Sessions._git, _read_branch, worktree removal on a failed launch, finish (merge refused when drivers are configured; merge and branch -d without hooks), Repos._git, workspace_trust (rev-parse, worktree list), terminal git basics through safegit.",
+    "Workspace trust: a folder outside the ticked checkout must be in its git worktree list.",
+    "tests/python/test_loop56b.py (9 tests) and one test in test_loop55.py.",
+    "SECURITY.md, CHANGELOG.md, docs/loops/loop-056a-mission.md and this report."
+  ],
+  "changedFiles": [
+    "engine/safegit.py", "engine/review.py", "engine/sessions.py", "engine/repos.py", "engine/workspace_trust.py",
+    "engine/terminal.py", "tests/python/test_loop56b.py", "tests/python/test_loop55.py", "SECURITY.md", "CHANGELOG.md",
+    "docs/loops/loop-056a-mission.md", "docs/loops/loop-056a-report.json"
+  ],
+  "decisions": [
+    "Merge driver in config at finish: refused with the key names, never run without them (assumed; owner away)",
+    "core.hooksPath=/dev/null for every git the engine runs, merge included (assumed)",
+    "No LOOP.md exists at the root: loop files stay in docs/loops/ as in Loops 55 and 56 (assumed)"
+  ],
+  "tests": [
+    {"command": "python3 -m unittest discover -s tests/python -t .  (after the two merges, TMUX unset)", "result": "passed", "notes": "335 tests OK, 1 skipped, 2026-12-20"},
+    {"command": "python3 -m unittest tests.python.test_loop55 tests.python.test_loop56 tests.python.test_loop56b", "result": "passed", "notes": "51 tests OK; test_the_planted_program_really_runs_with_plain_git proves the trap is real"},
+    {"command": "python3 -m unittest discover -s tests/python -t .  (after the hardening)", "result": "failed", "notes": "345 run: 344 OK, 1 skipped, 1 failure in test_engine test_a_conversation_is_marked_seen_once_a_minute_not_at_every_refresh (last_conversation orders by the wall clock that WSL steps back; pre-existing, noted in Loop 56); it passed 3 times out of 3 alone"},
+    {"command": "godot --headless --path app --check-only --script res://scripts/main.gd (and session_card.gd, tools_showcase.gd)", "result": "passed", "notes": "no parse error; only the unbuilt vtterm native library is reported missing in this worktree"},
+    {"command": "real use of the app through its window", "result": "not_run", "notes": "engine-side change; the running app is main and the engine is not restarted without the owner's OK"}
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "Owner review of Loops 55, 56 and 56a; merge into main with push-main and the owner's OK; engine restart by the owner.",
+    "E2E-18..23 through ChatGPT after merge and restart.",
+    "Flaky wall-clock ordering in test_engine (last_conversation by last_seen)."
+  ],
+  "recommendedNextSteps": [
+    "Loop 57: session lifecycle (plan eb658fab0dfa4f15)."
+  ],
+  "reportedAt": "2026-12-20",
+  "submittedBy": "Claude Code session 5519f5b2"
+}

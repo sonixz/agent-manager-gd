@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
+import subprocess  # noqa: F401
+
+from . import safegit
 
 MAX_FILE_LINES = 3000
 MAX_UNTRACKED_BYTES = 200_000
@@ -15,16 +17,14 @@ HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$")
 
 
 def git(cwd: str, *args: str, check: bool = True) -> str:
-    out = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, encoding="utf-8",
-                         errors="replace", timeout=60)
+    out = safegit.run(cwd, *args, timeout=60)   # no program of the repository's own (fsmonitor, filters, ext diff)
     if check and out.returncode != 0:
         raise ValueError("git " + args[0] + ": " + (out.stderr.strip() or out.stdout.strip())[:300])
     return out.stdout
 
 
 def is_repo(cwd: str) -> bool:
-    return subprocess.run(["git", "-C", cwd, "rev-parse", "--is-inside-work-tree"], capture_output=True,
-                          timeout=10).returncode == 0
+    return safegit.run(cwd, "rev-parse", "--is-inside-work-tree", timeout=10, filters=False).returncode == 0
 
 
 def head(cwd: str) -> str:

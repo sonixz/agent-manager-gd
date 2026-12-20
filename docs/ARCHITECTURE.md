@@ -75,7 +75,7 @@ are in [MCP.md](MCP.md).
 
 ```mermaid
 ---
-title: Components — Agent Manager GD (Last reviewed 2026-12-04)
+title: Components — Agent Manager GD (Last reviewed 2026-12-20)
 ---
 flowchart TB
   ui["app/ · Godot, terminal, views"] --> api["engine/api.py · local HTTP API"]
@@ -88,12 +88,18 @@ flowchart TB
   sessions --> cat["engine/mcp_catalog.py · ⌁ MCP servers"]
   sessions --> clients["engine/mcp_clients.py · clients, loans"]
   sessions --> sbx["engine/sandboxes.py · cloud machines"]
+  sessions --> trust["engine/workspace_trust.py · Claude Code's trust"]
+  sessions --> term["engine/terminal.py, terminal_runner.py · governed terminals"]
   sessions --> store[("store.py · SQLite in AGMGD_HOME")]
+  repos --> sgit["engine/safegit.py · git without the repository's programs"]
+  trust --> sgit
+  term --> sgit
 ```
 
 *Scope: this repository.* The app and the MCP server only call the API; neither touches tmux, keys or the store.
 `sessions.py` holds the rules (levels, caps, `require`, who may write where); `provision.py` reuses the Repos
-workflow (`gh`, `repos.add`, deploy key, `git ls-remote`) step by step. Data lives in `AGMGD_HOME`
+workflow (`gh`, `repos.add`, deploy key, `git ls-remote`) step by step. Every git the engine runs in a folder a session can write goes through
+`safegit.py` (no fsmonitor, hook, filter, external diff or pager of the repository's own config). Data lives in `AGMGD_HOME`
 (`~/.local/share/agent-manager-gd` by default); see the Docs' [Where your data lives](../public/docs.html#data).
 
 ## A typical outside journey: ChatGPT makes a project and starts a session there
