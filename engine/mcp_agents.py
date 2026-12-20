@@ -138,12 +138,17 @@ CLIENT_DRIVE = [
                      "require": {"type": "array", "items": {"type": "string", "enum": ["remote", "brain", "document", "loop0"]}, "description": "options that must really be on: the session starts with each, or is not started at all (the error says why); requiring one asks for it"},
                      "remote": {"type": "boolean", "description": "Claude Code: Remote Control (the owner follows it from claude.ai/code); your profile's by default, never on when your profile says off"},
                      "mcps": {"type": "array", "items": {"type": "string"}, "description": "MCP servers among those your profile allows"},
-                     "expert": {"type": "string", "description": "an expert among those your profile allows"}}, "required": ["name", "repo"]}},
+                     "expert": {"type": "string", "description": "an expert among those your profile allows"},
+                     "secrets": {"type": "array", "items": {"type": "string"}, "description": "names of the owner's vault entries your profile allows (my_profile profile.secrets): their values reach the session's environment at its start, never you"}}, "required": ["name", "repo"]}},
     {"name": "stop_session", "description": "Stops or interrupts a session you started, or one it started. Nothing is deleted: its conversation, record and Brain key stay; the owner sees who stopped it, when and why. Sessions still running under it: refused unless descendants is cascade.",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"},
                      "mode": {"type": "string", "enum": ["stop", "interrupt"], "description": "stop (default): its terminal ends, what it was doing is kept, resume brings it back; interrupt: its current turn stops, it keeps running"},
                      "reason": {"type": "string", "description": "why, in a few words: the owner sees it on the session"},
                      "descendants": {"type": "string", "enum": ["refuse", "cascade"], "description": "sessions still running under it: refuse (default, they are listed) or cascade (they are stopped first, each kept)"}}, "required": ["id"]}},
+    {"name": "session_credentials", "description": "One of your sessions' credentials, by name, never a value: its Second Brain key (configured, verified by calls, or revoked while closed), each secret given by name (in the vault, handed at its last start, changed since: stale), its repository's own SSH key (check_github: true asks GitHub whether it is its deploy key), and Remote Control, document and loop0, each configured or verified.",
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "check_github": {"type": "boolean"}}, "required": ["id"]}},
+    {"name": "rotate_brain_key", "description": "A new Second Brain key for one of your sessions that does not run (stop it first): the old key is revoked at once; the new one is used from its next start (resume) and is verified once it calls the Brain.",
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
     {"name": "close_session", "description": "Closes a session: stops it (kept) and puts it in History; its Brain key is revoked, restore_session gives it a new one. Nothing is deleted, ever. Only if the owner allows you (my_profile lifecycle): your sessions and theirs, the owner's only when allowed, never another client's. Refused, with each reason, when it is protected: busy, sessions under it, a cloud machine, a loan, the owner's keep pin, a service (tunnel, Second Brain...), Remote Control (unless include_remote_control), uncommitted changes, commits on no remote, an unmerged branch. Calling it again on a closed session does nothing (already_archived).",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "reason": {"type": "string", "description": "why, in a few words: the owner sees it"},
                      "include_remote_control": {"type": "boolean", "description": "close it even though Remote Control is on (explicit)"}}, "required": ["id"]}},
@@ -425,7 +430,7 @@ def client_tool(eng, name, a):
         return r if "error" in r else {k: r.get(k) for k in ("name", "level", "cap", "repos", "profile", "launch_options", "provisioning", "terminal", "lifecycle") if k in r}
     if name == "start_session":
         body = {k: a[k] for k in ("name", "tool", "repo", "prompt", "worktree", "level", "model", "group", "document",
-                                  "brain", "remote", "mcps", "expert", "loop0", "require") if k in a}
+                                  "brain", "remote", "mcps", "expert", "loop0", "require", "secrets") if k in a}
         return eng.call("POST", "/client/sessions", body)
     if name in ("provision_plan", "provision_repo"):   # Loop 53
         body = {k: a[k] for k in ("name", "visibility", "description", "write", "root") if k in a}
@@ -440,6 +445,10 @@ def client_tool(eng, name, a):
         return eng.call("POST", f"/client/terminals/{sid}/keys", {"keys": a.get("keys") or [], "text": str(a.get("text", ""))})
     if name == "terminal_status":
         return eng.call("GET", f"/client/terminals/{sid}")
+    if name == "session_credentials":   # Loop 58
+        return eng.call("GET", f"/client/sessions/{sid}/credentials" + ("?check_github=1" if a.get("check_github") else ""))
+    if name == "rotate_brain_key":
+        return eng.call("POST", f"/client/sessions/{sid}/rotate-brain-key", {})
     if name == "close_session":   # Loop 57
         return eng.call("POST", f"/client/sessions/{sid}/close", {"reason": str(a.get("reason", "")),
                                                                   "include_remote_control": bool(a.get("include_remote_control"))})

@@ -193,6 +193,8 @@ class Sessions:
         self.terminal = Terminals(self)        # Loop 56: governed terminals for clients the owner allows
         from .lifecycle import Lifecycle
         self.lifecycle = Lifecycle(self)       # Loop 57: close, restore, cleanup plan/apply, real last activity
+        from .credentials import Credentials
+        self.credentials = Credentials(self)   # Loop 58: credentials by reference, configured vs verified, rotation
         self.keys_store = Keys(self.home)
         from .vault import Vault
         self.vault = Vault(self.home, self.keys_store)   # named secrets, given session by session (Loop 39)
@@ -1787,16 +1789,18 @@ class Sessions:
         refused = [lowered[k] for k in need if k in lowered]
         if refused:
             raise PermissionError("not started, required but not allowed: " + "; ".join(dict.fromkeys(refused)))
+        secrets = self.credentials.client_secrets(client, a.get("secrets"))   # Loop 58: names only, ticked, in the vault
         first = self.client_text(a["prompt"]) if str(a.get("prompt") or "").strip() else ""
         rec = self.create(str(a.get("name") or "")[:60], tool, "", grp=str(a.get("group") or client["name"])[:40],
                           repo=repo, worktree=bool(a.get("worktree", False)), level=level, brain=brain, remote=remote,
                           model=str(a.get("model") or ""), document=document, first=first, mcps=mcps, expert=expert,
-                          client=client["id"], require=need, requested=requested)
+                          client=client["id"], require=need, requested=requested, secrets=secrets)
         self.store.update(rec["id"], client=client["id"], level=level)
         if document and brain and not (self.store.get(rec["id"]) or {}).get("brain_client"):
             notes.append("document: the Second Brain is not running, so the session does not document itself")
         return {**self.client_view(self.get(rec["id"])), "profile": self.launch_profile(rec["id"]), "notes": notes,
-                "launch": self.launch_state(rec["id"])}
+                "launch": self.launch_state(rec["id"]),
+                **({"credentials": self.credentials.view(rec["id"])} if secrets else {})}
 
     def client_owns(self, client: dict, sid: str) -> dict:
         """Where a client may write: a session it started, or one the owner lent it that it has taken (Loop 51c),

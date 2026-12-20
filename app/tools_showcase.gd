@@ -2573,6 +2573,21 @@ for i in range(600):
 			await wait(0.6)
 			_plain_paths()
 			await shot("client-lifecycle")
+		"loop58-credentials":  # Loop 58: the client card lists the vault's names; a value never leaves the vault
+			await main.engine.call_api("POST", "/secrets", {"name": "STRIPE_TEST_KEY", "value": "sk_test_showcase_not_real", "note": "test mode"})
+			await main.engine.call_api("POST", "/secrets", {"name": "SENTRY_DSN", "value": "https://showcase.invalid/1", "note": "error reports"})
+			var l58_gpt: Dictionary = await main.engine.call_api("POST", "/mcp-clients", {"name": "ChatGPT", "level": "drive", "cap": "auto"})
+			await main.engine.call_api("POST", "/mcp-clients/%s/set" % str(l58_gpt.get("id", "")), {"profile": {"secrets": ["STRIPE_TEST_KEY"], "lifecycle": "own"}})
+			main.set_view("connect")
+			await wait(2.0)
+			await main._load_clients()
+			await wait(0.6)
+			var l58_sc: ScrollContainer = main.clients_box.get_parent().get_parent()
+			l58_sc.scroll_vertical = 100000
+			await wait(0.6)
+			_plain_paths()
+			await shot("client-secrets")
+			report.append("loop58 client card with secrets by name")
 		"howto-agents":
 			var g := "agents"
 			var lead: Dictionary = await main.engine.call_api("POST", "/sessions", {"name": "Release lead", "tool": "claude", "cwd": code.path_join("orbit-api"), "group": "Orbit API", "brain": true})

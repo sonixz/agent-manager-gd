@@ -176,6 +176,10 @@ def make_handler(sessions: Sessions, token: str):
                 if parts == ["lifecycle", "apply"] and method == "POST":
                     b = self._body()
                     return self._reply(200, sessions.lifecycle.apply(str(b.get("plan_id", "")), str(b.get("hash", "")), str(b.get("confirm", ""))))
+                if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "credentials" and method == "GET":   # Loop 58
+                    return self._reply(200, sessions.credentials.view(parts[1], parse_qs(url.query).get("check_github", [""])[0] in ("1", "true")))
+                if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "rotate-brain-key" and method == "POST":
+                    return self._reply(200, sessions.credentials.rotate_brain_key(parts[1], "owner"))
                 if len(parts) == 3 and parts[0] == "sessions" and parts[2] in ("keep", "close", "restore") and method == "POST":
                     b = self._body()
                     if parts[2] == "keep":
@@ -770,6 +774,15 @@ def make_handler(sessions: Sessions, token: str):
                         b = self._body()
                         return self._reply(200, sessions.stop_by(sid, str(b.get("mode", "stop")), str(b.get("reason", "")),
                                                                  str(b.get("descendants", "refuse")), client=client))
+                    if action in ("credentials", "rotate-brain-key") and drive:   # Loop 58: its own sessions; names, never values
+                        s = sessions.get(sid)
+                        if not sessions.lifecycle.reaches(client, sid):
+                            raise PermissionError("the credentials of a session you did not start are not yours to read or rotate")
+                        if method == "GET" and action == "credentials":
+                            q = parse_qs(url.query)
+                            return self._reply(200, sessions.credentials.view(sid, q.get("check_github", [""])[0] in ("1", "true")))
+                        if method == "POST" and action == "rotate-brain-key":
+                            return self._reply(200, sessions.credentials.rotate_brain_key(sid, "client:" + client["id"]))
                     if method == "POST" and action in ("close", "restore") and drive:   # Loop 57: never a delete
                         b = self._body()
                         if action == "close":

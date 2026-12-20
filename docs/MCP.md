@@ -33,10 +33,10 @@ the servers you add in ⌁ MCP (`loop0` for one). Agent Manager gives them to se
 None of them is required: without the Second Brain or loop0, Agent Manager works the same, and the options that
 need them say so (or refuse, under `require`).
 
-## Clients from outside: the 24 tools
+## Clients from outside: the 26 tools
 
 A client is made in **◐ › Connect other tools › Clients from outside**. `tools/list` is computed from its level on
-every call: a « Reads » client sees 4 tools, a « Drives » client 24, a removed one none. The three provisioning
+every call: a « Reads » client sees 4 tools, a « Drives » client 26, a removed one none. The three provisioning
 tools, the four governed-terminal tools and the four lifecycle tools (Loop 57) are listed for every « Drives » client (so ChatGPT's cached tool list needs
 no reconnection when you turn them on); the engine refuses them until you allow them (see below).
 
@@ -48,8 +48,10 @@ no reconnection when you turn them on); the engine refuses them until you allow 
 | `list_experts` | Reads | — | the experts' names, titles and tools |
 | `my_profile` | Drives | — | its level and cap, its repositories, its launch `profile`, `launch_options`, `provisioning` |
 | `list_repos` | Drives | — | the repositories ticked for it: the only places it may start a session |
-| `start_session` | Drives | **`name`**, **`repo`**, `tool` (claude, codex), `prompt`, `worktree`, `level` (ask, edits, auto), `model`, `group`, `remote`, `brain`, `document`, `loop0`, `mcps`, `expert`, `require` | a Claude Code or Codex session of its own (never a shell), at most its cap, within its profile |
+| `start_session` | Drives | **`name`**, **`repo`**, `tool` (claude, codex), `prompt`, `worktree`, `level` (ask, edits, auto), `model`, `group`, `remote`, `brain`, `document`, `loop0`, `mcps`, `expert`, `require`, `secrets` (names) | a Claude Code or Codex session of its own (never a shell), at most its cap, within its profile |
 | `stop_session` | Drives | **`id`**, `mode` (stop, interrupt), `reason`, `descendants` (refuse, cascade) | its own sessions and theirs; nothing is deleted; again on an ended one: `already_stopped`, nothing done |
+| `session_credentials` | Drives | **`id`**, `check_github` | one of its sessions' credentials by name: its Brain key, each secret, its repository's SSH key, Remote Control, document, loop0, each configured or verified; never a value (Loop 58) |
+| `rotate_brain_key` | Drives | **`id`** | a new Brain key for one of its sessions that does not run; the old one revoked at once (Loop 58) |
 | `close_session` | Drives + lifecycle | **`id`**, `reason`, `include_remote_control` | stop + History, its Brain key revoked; refused with each protection; again: `already_archived` |
 | `restore_session` | Drives + lifecycle | **`id`**, `start`, `fresh` | out of History, a new Brain key; `start` resumes it on its conversation (`fresh`: a new one); never one that runs |
 | `cleanup_plan` | Drives + lifecycle | the filters of `list_sessions` (at least `idle_more_than_h`, `older_than_h` or `states`) | a dry run: `would_close`, `left_alone` with why, `plan_id`, `hash`, the `confirm` phrase; changes nothing; ten minutes |
@@ -224,6 +226,28 @@ cleanup_apply {"plan_id": "plan-…", "hash": "…", "confirm": "close 2 session
 ```
 
 Never through MCP: deleting a session, its files, a worktree or a branch, merging.
+
+## Credentials by reference: `secrets`, `session_credentials`, `rotate_brain_key` (Loop 58)
+
+A client never sees a secret. The owner ticks, on its card, the **names** of vault entries (Keys › vault) it may give
+its sessions (`my_profile` › `profile.secrets`, none by default). `start_session` with `secrets: ["NAME"]` gives
+them by name: a name not ticked, or not in the vault, refuses the start (nothing is started). The value goes from the
+vault to the session's environment through the single-use ticket launcher at its start, never through MCP.
+
+`session_credentials` says, for one of its sessions, each credential **configured** (set up here) or **verified**
+(seen working), never a value:
+
+| Credential | configured | verified | other states |
+| --- | --- | --- | --- |
+| Second Brain key (its own) | it holds a key | the Brain answered calls made with it | `parked`: revoked while closed, a new one at restore; `failed`: the key no longer works |
+| each secret | in the vault | handed to it at its last start | `stale`: changed in the vault since (restart it); `missing`: no longer in the vault |
+| its repository's SSH key | its own key here (Loop 42/53) | GitHub lists it as the deploy key (only with `check_github: true`) | `off`: the owner's usual access |
+| Remote Control, document, loop0 | as Loop 52's `launch` | as Loop 52's `launch` | |
+
+`rotate_brain_key` makes a new Brain key for one of its sessions that does not run (stop it first): the old key is
+revoked at once; the new one is used from its next start and is verified once it calls the Brain. Secrets rotate in
+Keys (the owner sets a new value); `session_credentials` then says `stale` until the session starts again. Each
+rotation and refusal goes to `audit/credentials.jsonl` (names and ids, never a value or a key).
 
 ## New projects: `provision_plan`, `provision_repo`, `provision_status`
 

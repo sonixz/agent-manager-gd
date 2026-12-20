@@ -335,8 +335,12 @@ class Lifecycle:
             out = self.s.get(sid)
         self.audit({"event": "restore", "session": sid, "name": d["name"], "by": who, "result": "restored",
                     "was_archived": was_archived, "started": bool(start), "fresh": bool(fresh)})
+        try:   # Loop 58: what it came back with, configured vs verified (names, never values)
+            creds = self.s.credentials.view(sid)
+        except Exception:
+            creds = None
         return {"id": sid, "name": d["name"], "restored": was_archived, "started": bool(start),
-                "state": out.get("state"), "brain": bool(out.get("brain")),
+                "state": out.get("state"), "brain": bool(out.get("brain")), "credentials": creds,
                 "note": "back in the list" + (", started again on " + ("a fresh conversation" if fresh else "its conversation") if start else "")}
 
     def set_keep(self, sid: str, on: bool) -> dict:

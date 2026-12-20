@@ -8525,11 +8525,12 @@ func _load_clients() -> void:
 	var repos := await engine.call_api("GET", "/repos")
 	var mcps := await engine.call_api("GET", "/mcp")
 	var experts := await engine.call_api("GET", "/experts")
+	var vault := await engine.call_api("GET", "/secrets")   # Loop 58: names only, a value never comes out
 	if r.has("error"):
 		_toast(str(r["error"]))
 		return
 	clients_last = {"clients": r.get("clients", []), "repos": repos.get("repos", []),
-		"mcps": mcps.get("servers", []), "experts": experts.get("experts", [])}
+		"mcps": mcps.get("servers", []), "experts": experts.get("experts", []), "secrets": vault.get("secrets", [])}
 	_render_clients()
 
 
@@ -8740,7 +8741,8 @@ func _client_profile(c: Dictionary) -> Control:
 	row.add_child(life)
 	box.add_child(row)
 	for kind in [["mcps", "MCP servers it may give them:", clients_last.get("mcps", []), "none in ⌁ MCP yet"],
-			["experts", "Experts it may launch:", clients_last.get("experts", []), "no expert yet"]]:
+			["experts", "Experts it may launch:", clients_last.get("experts", []), "no expert yet"],
+			["secrets", "Secrets it may give its sessions (by name; the value goes from your vault to the session, never to it):", clients_last.get("secrets", []), "none in Keys › vault yet"]]:
 		var fl := HFlowContainer.new()
 		fl.add_theme_constant_override("h_separation", 10)
 		var h := _muted(kind[1])

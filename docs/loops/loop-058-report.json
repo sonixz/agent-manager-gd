@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "agent-manager-gd",
+  "loopId": "loop-058",
+  "summary": "Credentials by reference on am/agent-manager-gd-loops-55-59-autonomie-m-2 (not merged). A client never sees a secret: the owner ticks vault names on its card (none by default); start_session secrets gives them by name (not ticked or not in the vault: refused, nothing started); the value goes from the vault to the session's environment through the existing single-use ticket launcher. engine/credentials.py says each credential configured or verified (Second Brain key, each secret with stale/missing, the repository's own SSH key with GitHub asked only on request through the existing gh check, Remote Control, document and loop0 from Loop 52's launch state) and rotates a stopped session's Brain key (old key revoked at once); audit/credentials.jsonl holds names only. Close revokes and restore comes back with a new key and says so (Loop 51e kept, now reported). Nothing widened: no new permission besides the names list, nothing for the owner's own keys. Not run through ChatGPT.",
+  "delivered": [
+    "engine/credentials.py: client_secrets (names ticked and in the vault), view (configured/verified/stale/missing/parked; check_github on request), rotate_brain_key (stopped sessions only), audit.",
+    "engine/mcp_clients.py: profile secrets (list of names, none by default). engine/sessions.py: credentials wired; client_start gives secrets by name and answers credentials. engine/lifecycle.py: restore answers credentials.",
+    "engine/api.py: owner GET /sessions/<id>/credentials, POST /sessions/<id>/rotate-brain-key; client the same under /client, its own sessions only.",
+    "engine/mcp_agents.py: session_credentials, rotate_brain_key, start_session secrets (Drives: 26 tools).",
+    "app/scripts/main.gd: the client card lists the vault's names to tick; showcase step loop58-credentials and capture docs/loops/loop-058/client-secrets.webp.",
+    "tests/python/test_loop58.py (7 tests); test_loop51 unknown-key case updated.",
+    "docs/MCP.md (tools and a Credentials section), SECURITY.md, CHANGELOG.md, E2E-VALIDATION.md (E2E-28..30)."
+  ],
+  "changedFiles": [
+    "engine/credentials.py", "engine/mcp_clients.py", "engine/sessions.py", "engine/lifecycle.py", "engine/api.py", "engine/mcp_agents.py",
+    "app/scripts/main.gd", "app/tools_showcase.gd", "tests/python/test_loop58.py", "tests/python/test_loop51.py",
+    "docs/MCP.md", "SECURITY.md", "CHANGELOG.md", "docs/E2E-VALIDATION.md",
+    "docs/loops/loop-058-mission.md", "docs/loops/loop-058-report.json", "docs/loops/loop-058/client-secrets.webp"
+  ],
+  "decisions": [
+    "Secrets named per client on its card, not per repository (assumed)",
+    "stale = the vault value changed after it was last handed to that session; a restart is needed (assumed)",
+    "Brain key rotation only for a session that does not run (assumed)"
+  ],
+  "tests": [
+    {"command": "python3 -m unittest tests.python.test_loop58", "result": "passed", "notes": "7 tests: none by default and nothing started, not ticked / not in the vault refused, ticked name by reference, verified once handed then stale after a change in the vault, rotation refused while running then done with the old key revoked, another client refused, close revokes and restore comes back with a new key; the test value appears in no answer and no audit"},
+    {"command": "python3 -m unittest tests.python.test_loop57 (on the 58 tree)", "result": "passed", "notes": "14 OK"},
+    {"command": "python3 -m unittest discover -s tests/python -t . (snapshot of this commit, TMUX unset)", "result": "failed", "notes": "366 run: 364 OK, 1 skipped, 1 failure in test_engine test_a_shell_running_a_program_is_working ('idle' != 'working', a timing test under load); it passed 3 times out of 3 alone; this loop does not change activity detection"},
+    {"command": "godot --headless --path app --check-only (main.gd, tools_showcase.gd)", "result": "passed", "notes": "no parse error"},
+    {"command": "SHOW_OUT=docs/loops/loop-058 tools/showcase.sh loop58-credentials", "result": "passed", "notes": "the real app on a private virtual display, fictional vault names: the client card with STRIPE_TEST_KEY ticked"},
+    {"command": "E2E-28..30 through ChatGPT", "result": "not_run", "notes": "after merge, engine restart and the owner ticking a secret"}
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "Owner review of the assumed decisions; merge through push-main with the owner's OK; engine restart by the owner.",
+    "E2E-28..30 through ChatGPT.",
+    "A rotation of the repository's SSH deploy key stays the existing Repos flow (Loop 42/53), not offered to clients.",
+    "Timing flakes in test_engine and test_loop51."
+  ],
+  "recommendedNextSteps": ["Loop 59: MCP Tunnel Manager panel in Agent Manager, reusing its command line."],
+  "reportedAt": "2026-12-20",
+  "submittedBy": "Claude Code session 5519f5b2"
+}

@@ -70,12 +70,13 @@ CREATE TABLE IF NOT EXISTS mcp_delegations (
 # none stored and keeps LEGACY_PROFILE (its Loop 50 behaviour) until the owner accepts the new defaults.
 # Loop 53: provision (new repositories, Repos › Provisioning by clients) is a permission of its own, off for every client.
 # Loop 56: terminal (governed terminals, Repos › Terminals for clients) is a permission of its own, off for every client.
+# Loop 58: secrets are names of the owner's vault (Keys) this client may give its sessions; never values; none by default.
 # Loop 57: lifecycle (close, restore, cleanup of sessions) is a permission of its own, off for every client:
 # « own » its sessions and theirs, « owner » the owner's sessions too (never another client's).
 DEFAULT_PROFILE = {"level": "", "brain": True, "document": True, "remote": True, "mcps": [], "experts": [], "provision": False,
-                   "terminal": False, "lifecycle": "off"}
+                   "terminal": False, "lifecycle": "off", "secrets": []}
 LEGACY_PROFILE = {"level": "", "brain": True, "document": False, "remote": False, "mcps": [], "experts": [], "provision": False,
-                  "terminal": False, "lifecycle": "off"}
+                  "terminal": False, "lifecycle": "off", "secrets": []}
 
 
 def _sha(token: str) -> str:
@@ -137,7 +138,7 @@ class McpClients:
                 raise ValueError(f"profile {k}: true or false")
         if out["lifecycle"] not in ("off", "own", "owner"):
             raise ValueError("profile lifecycle: off, own or owner")
-        for k in ("mcps", "experts"):
+        for k in ("mcps", "experts", "secrets"):
             if not isinstance(out[k], list) or not all(isinstance(x, str) and 0 < len(x) <= 80 for x in out[k]):
                 raise ValueError(f"profile {k}: a list of names")
             out[k] = list(dict.fromkeys(out[k]))

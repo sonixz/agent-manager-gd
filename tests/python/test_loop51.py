@@ -156,7 +156,7 @@ class LaunchProfileTest(Loop51Base):
         with self.assertRaisesRegex(ValueError, "above its cap"):
             self.s.mcp_clients.set(c["id"], profile={"level": "auto"})
         with self.assertRaisesRegex(ValueError, "unknown"):
-            self.s.mcp_clients.set(c["id"], profile={"secrets": ["X"]})
+            self.s.mcp_clients.set(c["id"], profile={"tokens": ["X"]})   # Loop 58: « secrets » is a list of names now
         with self.assertRaisesRegex(ValueError, "true or false"):
             self.s.mcp_clients.set(c["id"], profile={"remote": "yes"})
 

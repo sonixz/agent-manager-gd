@@ -5,6 +5,15 @@ Newest first.
 
 ## Unreleased: alpha
 
+### Credentials by name, configured or verified (Loop 58, on its branch)
+- A client's card lists your vault's secrets by name: tick the ones it may give its sessions (none by default).
+  `start_session` with `secrets` gives them by name; the value goes from your vault to the session at its start,
+  never through MCP.
+- `session_credentials`: each credential of a session, configured or verified (its Second Brain key, each secret,
+  its repository's own SSH key, Remote Control, document, loop0); a secret changed in Keys since its start says
+  `stale`. `rotate_brain_key`: a new Brain key for a stopped session, the old one revoked at once.
+- Restoring a closed session answers with what it came back with (a new Brain key, configured).
+
 ### Sessions' lifecycle: close, restore, clean up, never delete (Loop 57, on its branch)
 - **History › Clean up**: how idle your sessions really are (a chart by days, closable and protected), a plan that
   changes nothing (what it would close, what it leaves and why), then « Close N sessions… ». Closing = stop + History:
