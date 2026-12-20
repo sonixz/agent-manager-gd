@@ -1,7 +1,8 @@
 # Agent Manager's MCP server: reference
 
-Last reviewed: 2026-12-04, against `engine/mcp_agents.py`, `engine/sessions.py`, `engine/provision.py` and
-`engine/api.py` at main `bf5bbf1` (Loops 50 to 53). The website's Docs say the same in shorter form:
+Last reviewed: 2026-12-05 (Loop 56, governed terminals, on branch `am/agent-manager-gd-native-terminal-session`),
+against `engine/mcp_agents.py`, `engine/sessions.py`, `engine/provision.py`, `engine/terminal.py` and `engine/api.py`
+(Loops 50 to 53 at main `bf5bbf1`, plus Loop 56). The website's Docs say the same in shorter form:
 [Agent Manager's MCP server](../public/docs.html#mcp) and [Clients from outside](../public/docs.html#mcp-clients).
 
 Step by step, with screenshots of the app: the How-to guides
@@ -9,10 +10,10 @@ Step by step, with screenshots of the app: the How-to guides
 [a session with everything on](../public/howto.html#chatgpt-strict) and
 [a new project](../public/howto.html#chatgpt-provision).
 
-**Counting the tools.** A client from outside at « Drives » (ChatGPT) sees **16** tools; at « Reads », 4. An agent
-session sees **17** (a different list: cloud machines, `restart_session`, no provisioning), and the orchestrator 7
-more. The lists are `CLIENT_READ`, `CLIENT_DRIVE`, `CLIENT_PROVISION`, `TOOLS` and `ORCH_TOOLS` in
-`engine/mcp_agents.py`.
+**Counting the tools.** A client from outside at « Drives » (ChatGPT) sees **20** tools (16 before Loop 56, plus the
+4 governed-terminal tools); at « Reads », 4. An agent session sees **17** (a different list: cloud machines,
+`restart_session`, no provisioning, no governed terminal), and the orchestrator 7 more. The lists are `CLIENT_READ`,
+`CLIENT_DRIVE`, `CLIENT_PROVISION`, `CLIENT_TERMINAL`, `TOOLS` and `ORCH_TOOLS` in `engine/mcp_agents.py`.
 
 Agent Manager has **one MCP program with two faces**, and it is easy to mix them up:
 
@@ -21,8 +22,8 @@ Agent Manager has **one MCP program with two faces**, and it is easy to mix them
 | Who | Claude Code and Codex sessions started by Agent Manager | a tool that runs elsewhere, such as ChatGPT through OpenAI's tunnel |
 | How it is started | given to every agent session, over stdio | `python3 …/engine/mcp_agents.py --client <id>`, started by OpenAI's `tunnel-client` on this computer |
 | Who it is | the session (`AGMGD_SESSION`) with the engine's token | the client, with its own key (`mcp-clients/<id>.token`, readable by you only; the engine keeps only its hash) |
-| Tools | 17, plus 7 for the orchestrator | 4 at level « Reads », 16 at level « Drives » |
-| Fences | writes to its own children only, at most 4 running under one root session, 2 levels deep, never more permissions than its parent | its level, its cap, the repositories you tick, its launch profile, provisioning off until you allow it |
+| Tools | 17, plus 7 for the orchestrator | 4 at level « Reads », 20 at level « Drives » |
+| Fences | writes to its own children only, at most 4 running under one root session, 2 levels deep, never more permissions than its parent | its level, its cap, the repositories you tick, its launch profile, provisioning and governed terminals off until you allow them |
 
 Both talk to the engine on `127.0.0.1:8790` only. **The engine decides**: the tool lists only say what may be
 asked. Nothing in either face opens a port.
@@ -32,11 +33,12 @@ the servers you add in ⌁ MCP (`loop0` for one). Agent Manager gives them to se
 None of them is required: without the Second Brain or loop0, Agent Manager works the same, and the options that
 need them say so (or refuse, under `require`).
 
-## Clients from outside: the 16 tools
+## Clients from outside: the 20 tools
 
 A client is made in **◐ › Connect other tools › Clients from outside**. `tools/list` is computed from its level on
-every call: a « Reads » client sees 4 tools, a « Drives » client 16, a removed one none. The three provisioning
-tools are listed for every « Drives » client; the engine refuses them until you allow provisioning (see below).
+every call: a « Reads » client sees 4 tools, a « Drives » client 20, a removed one none. The three provisioning
+tools and the four governed-terminal tools are listed for every « Drives » client (so ChatGPT's cached tool list needs
+no reconnection when you turn them on); the engine refuses them until you allow them (see below).
 
 | Tool | Level | Parameters (required in bold) | What it does, and its fence |
 | --- | --- | --- | --- |
@@ -56,8 +58,12 @@ tools are listed for every « Drives » client; the engine refuses them until yo
 | `provision_plan` | Drives + provisioning | **`name`**, `visibility`, `write`, `root`, `description` | checks a new project and changes nothing |
 | `provision_repo` | Drives + provisioning | the same | makes it, step by step, recorded and resumable |
 | `provision_status` | Drives + provisioning | **`id`** (the `provision` of `provision_repo`) | one provisioning of its own |
+| `start_terminal` | Drives + terminals | `repo` (required for a new one), `name`, `group`, `cwd` (inside the repository), `cols` (80–250), `rows` (24–80), `id` (start one of its own stopped terminals again) | a governed terminal of its own, **not a shell** (see [Governed terminals](#governed-terminals-start_terminal-terminal_run-terminal_keys-terminal_status)) |
+| `terminal_run` | Drives + terminals | **`id`**, **`command`**, `wait_s` (0–25, 5 by default) | one allowlisted program and its arguments, checked, logged, run without a shell; its exit status and the screen (masked) |
+| `terminal_keys` | Drives + terminals | **`id`**, `keys` (named keys), `text` (at most 256 characters) | keys into the program that runs; text and keys other than `C-c` only into a program you marked interactive |
+| `terminal_status` | Drives + terminals | **`id`** | running or stopped, idle or running which program, the last exit status or time-out, its last commands, the screen |
 
-What a client never gets: a shell, a cloud machine, a port, an expert that needs secrets, gh's token, a private key,
+What a client never gets: a shell (a governed terminal is not one), a cloud machine, a port, an expert that needs secrets, gh's token, a private key,
 another client's sessions or provisionings, a key from the Second Brain, or a change to your configuration.
 
 ## Agents inside: the 17 tools
@@ -262,6 +268,93 @@ Then: `start_session` with `"repo": "<its repo id>"` (the `give` step's detail, 
 **Undoing it** is yours, by hand: delete the repository on GitHub, **Disconnect** it in Repos (its key is deleted
 here), remove its folder. No tool deletes a repository.
 
+## Governed terminals: `start_terminal`, `terminal_run`, `terminal_keys`, `terminal_status`
+
+Loop 56. Owner, 2026-12-05: « Need add a SAFE native terminal option exposed to the client MCP if owner authorizes it
+… Default disabled for external MCP clients; require explicit per-client terminal permission and owner-approved
+repo/workdir; no command execution absent that permission. … Avoid offering blanket unrestricted shell by accident. »
+
+A governed terminal lets a client run **the programs you allowlist**, for one MCP Tunnel Manager's dashboard, and
+look at them, without Claude Code or Codex in between. It is **not a shell**, and it does not give a client the
+computer: it runs one program at a time, chosen from your list, inside a repository you opened to terminals.
+
+**Two locks, both yours, both off by default.**
+
+1. **Repos › Terminals for clients** (the policy, engine token only; no MCP tool changes it):
+   - *programs*: a name (what the client types) and an absolute path, pinned to the real file (links resolved when
+     you save); « arguments » or not; « interactive » or not (keys into it while it runs, and no time limit unless you
+     set one; otherwise 300 s); a shell, an interpreter or a launcher of other programs (`bash`, `python3`, `node`,
+     `env`, `sudo`, `find`, `vim`, `less`, `ssh`, `make`, `docker`…) is refused, under any name or link;
+   - *read-only basics*: `pwd`, `ls`, `cat`, `head`, `tail` (no `-f`), `wc`, and `git` `status`, `log`, `diff`,
+     `show`, `branch` (listing), `rev-parse`, `ls-files`, `remote -v`, from `/usr/bin` or `/bin`, 30 s each; `git`
+     without `-c`, `-C`, `--git-dir`, `--work-tree`, `--output`, `--ext-diff`, `--textconv`, `--show-signature`, and with `--no-pager` and the
+     repository's own `core.fsmonitor`, external diff, textconv and signature checks turned off (a repository's config
+     cannot make a read run a program);
+   - *repositories*: where terminals may open.
+2. **The client's card**: « opens terminals » (with a confirmation). A client opens a terminal only in a repository
+   ticked both in its card and in the policy.
+
+`my_profile` says it: `terminal.on`, and when off `terminal.why` (which lock is missing), the programs, the basics,
+the repositories and the rules. The policy is read again at every command: unticking the client or closing the
+repository stops the next command.
+
+**What a command may be.** One program and its arguments, quoted like in a shell (`echo 'a b'`), run directly by
+the terminal's runner (`engine/terminal_runner.py`) as the pane's foreground program. Refused, with the rule that
+refused it: a program not allowlisted or given as a path; `|`, `;`, `&`, `<`, `>`, `(`, `)` as words; `$(…)`,
+backquotes, `${…}`, `$NAME`; `*` and `?`; a leading `~`; `NAME=value` before the program; several lines; control
+characters; more than 32 arguments or 512 characters in one; an argument when the program takes none; a path
+(any argument, `--opt=value`, `rev:path`) that resolves, links followed, outside the repository; a path through
+`.git`, `.ssh`, `.gnupg`, `.aws`, `.config`… or to a file that looks like a secret (`.env*`, `*.pem`, `*.key`,
+`id_rsa*`, `*.token`, `.netrc`, `credentials*`, `secrets*`, `*.sqlite`…); a second command while one runs.
+
+**How it runs.** The runner never starts a shell. It runs the program in the terminal's folder, in its own process
+group, in the foreground of the terminal (curses and Textual programs draw and take keys), with an environment
+rebuilt from a short list (`PATH` without relative entries, `HOME`, `USER`, `LANG`/`LC_*`, `TZ`, `TERM`), so no
+engine token, no key of Keys › Secrets, no SSH agent and no deploy-key command reach it. `C-c` goes to the program,
+never to the runner. Past its time limit the program's whole process group gets TERM, then KILL. What you type in
+the terminal while nothing runs is dropped (the terminal says so once). Each command is printed in the terminal
+before it runs (« ChatGPT runs: … ») with its exit status after, and written to `audit/terminal.jsonl` (accepted or
+refused, with the rule; masked).
+
+**Isolation.** A client acts only on terminals it started: never on your shells, an agent's session, another
+client's terminal. A terminal is never lent. `send_to_session` refuses a terminal (use `terminal_run`). `stop_session`
+stops it (the record stays), `mode: interrupt` sends `C-c`; `start_terminal` with its `id` starts a stopped one again,
+in the same folder. At most 3 run at once per client. Agents inside Agent Manager cannot make a governed terminal
+(their `start_session` refuses `terminal`); their own `shell` sessions are unchanged.
+
+**What it cannot promise** (said again in [SECURITY.md](../SECURITY.md)): an allowlisted program's own features are
+the program's (allowlist only programs you trust: an editor, a pager or a REPL would give a shell); paths are checked
+before the program starts (a link swapped in between is not seen); an option with a path glued to it (`-fFILE`) is
+checked as one word only; the program runs as you, with your `HOME` and your files; masking is best effort.
+
+### Turning it on (owner)
+
+1. Repos › **Terminals for clients**: give a name and the absolute path of the program, tick « interactive » for a
+   dashboard, **Allow** (and confirm). For MCP Tunnel Manager: name `mcp-tunnel-manager`, path
+   `<its repository>/.venv/bin/mcp-tunnel-manager` (or the one `uv tool`/`pipx` installed), interactive, no arguments.
+2. Same band: tick the repository where the terminal opens (« Open in »); optionally « read-only basics ».
+3. ◐ › Connect other tools › your client's card: tick « opens terminals » and confirm. Its repository must be ticked
+   in the card too.
+4. Nothing to restart: the engine reads the policy at each call. If ChatGPT's tool list was cached before this
+   version, reconnect it once (see TROUBLESHOOTING.md).
+
+### What ChatGPT calls (real answers from `tools/demo_terminal.py`, an isolated engine; ids and paths shortened)
+
+```jsonc
+// before the owner allows it
+my_profile → {"terminal": {"on": false, "why": "the owner has not ticked « opens terminals » in this client's card", …}}
+start_terminal {"repo": "06f20072"} → {"error": "terminals are off for you: the owner has not ticked « opens terminals » in this client's card"}
+// after the two locks
+start_terminal {"repo": "06f20072", "name": "Tunnels", "cols": 120, "rows": 34}
+  → {"id": "25935039", "state": "idle", "folder": ".", "programs": ["mcp-tunnel-manager", "cat", "git", …], "note": "a governed terminal, not a shell: …"}
+terminal_run {"id": "25935039", "command": "ls | sh"} → {"error": "no pipes, redirections or chaining (|): one program per command, there is no shell here"}
+terminal_run {"id": "25935039", "command": "git log --oneline"} → {"accepted": true, "program": "git", "state": "ended", "exit": 0, "screen": "… 945b234 (HEAD -> main) start …"}
+terminal_run {"id": "25935039", "command": "mcp-tunnel-manager", "wait_s": 4} → {"accepted": true, "interactive": true, "state": "running", "screen": "…"}
+read_screen {"id": "25935039", "lines": 40} → {"text": " ⭘  MCP Tunnel Manager — local MCP servers → ChatGPT, through OpenAI's tunnel-client …"}
+terminal_keys {"id": "25935039", "text": "q"} → {"ok": true, "state": "idle", "last": {"line": "mcp-tunnel-manager", "exit": 0, "seconds": 8.73}}
+stop_session {"id": "25935039", "reason": "done"} → {"stopped": [{"by_name": "ChatGPT", "reason": "done", …}]}
+```
+
 ## Privilege separation, in one place
 
 | Who | May | Never |
@@ -272,6 +365,7 @@ here), remove its folder. No tool deletes a repository.
 | A « Reads » client | read sessions and screens, masked | anything else |
 | A « Drives » client | start Claude Code or Codex sessions in ticked repositories, at most its cap, within its profile; write to them in words; stop them; use sessions you lend it | shells, cloud machines, ports, other sessions, widening its profile |
 | A « Drives » client with provisioning | also make new private (or allowed public) repositories in your roots | take over anything that exists, delete, change a visibility, see a private key or gh's token |
+| A « Drives » client that opens terminals | run the programs you allowlisted, one at a time, without a shell, in the repositories you opened; press keys in an interactive one; read and stop its own terminals | a shell or an interpreter, a program off the list, a path outside the repository, a secret file, your shells, another session, changing the policy |
 
 Every fence is enforced by the engine behind the MCP server. A program that reads the engine's token on this computer
 is not stopped by them: that is why Claude Code sessions are denied Agent Manager's `keys/`, `runtime/` (the engine's

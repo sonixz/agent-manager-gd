@@ -1,0 +1,114 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "agent-manager-gd",
+  "loopId": "loop-056",
+  "summary": "Governed terminal sessions for clients from outside, built on branch am/agent-manager-gd-native-terminal-session (not merged, main untouched). A client the owner allows (two locks, both off by default: Repos › Terminals for clients, and « opens terminals » on its card) opens a terminal in an owner-approved repository and runs only allowlisted programs, one at a time, without a shell: a runner in the tmux pane execs each checked command as the terminal's foreground process group, with a cleaned environment and time limits; paths stay inside the repository (links followed), secret files are refused, every command is printed in the terminal and audited. MCP: start_terminal, terminal_run, terminal_keys, terminal_status (Drives: 20 tools). It does NOT give arbitrary host shell access: no shell, interpreter or launcher can be allowlisted. The real MCP Tunnel Manager dashboard was run and read through the client MCP path in an isolated engine (temporary HOME); not yet through ChatGPT itself.",
+  "delivered": [
+    "engine/terminal.py: owner policy (programs pinned to real paths, read-only basics, repositories; shells/interpreters/launchers refused), per-client checks (level drive, profile.terminal, repo ticked in both), command parser and rules (no | ; & < > ( ), $( ` ${ $NAME, * ?, ~, NAME=, several lines, control chars, limits), path confinement with links resolved and secret names/folders refused, git basics hardened (subcommand allowlist, dangerous options refused, repository fsmonitor/ext-diff/textconv/signature off), spool to the runner, audit/terminal.jsonl (masked), client operations start/run/keys/view, at most 3 running per client.",
+    "engine/terminal_runner.py: the pane's runner, never a shell: takes spooled commands, re-checks executable and folder, runs the program in its own process group as the terminal's foreground group (curses/Textual work, Ctrl-C reaches the program only), cleaned environment (no engine token, secrets, SSH agent, deploy key), TERM-then-KILL of the whole group past the time limit, terminal state restored, header and exit line printed for the owner, status.json and history.jsonl; typing in the pane while idle is dropped.",
+    "Sessions: tool « terminal » (label « Terminal (governed) »): created only through Terminals.start (the generic create, sandbox and machine-request doors refuse it); activity idle/working from the runner; interrupt sends C-c; resume/revive/restart start the runner again; fork and wrap-up refuse; remove cleans its folder; client start_session still refuses shells and points to start_terminal; send_to_session refuses a terminal; lend refuses non-agents (unchanged).",
+    "API: owner-only GET/POST /terminal-policy (with basics found and the last 50 audit lines); client routes POST /client/terminals, GET /client/terminals/<id>, POST …/run, …/keys; whoami.terminal for my_profile.",
+    "MCP (client face): CLIENT_TERMINAL tools start_terminal, terminal_run (wait_s ≤ 25 under the 30 s call), terminal_keys (named keys + text ≤ 256), terminal_status; listed at Drives, refused until allowed; instructions updated. Agent face unchanged (17 tools).",
+    "App: client card « opens terminals » (confirmation, off by default); Repos › « Terminals for clients » band (programs with remove, add form with arguments/interactive and confirmation, read-only basics, repositories, last audit lines); session card badge ▣ and plain-terminal handling (no Brain/level badges, no resume of a conversation) via SessionCard.plain(); Connect page intro mentions governed terminals.",
+    "Pre-existing hardening found by a test: the Repos page's own git reads (engine/repos.py) now run with core.fsmonitor=false, so a repository's config cannot make the engine run a program.",
+    "Docs: docs/MCP.md › Governed terminals (two locks, rules, how it runs, isolation, limits, owner steps, real call examples), tool counts 20; SECURITY.md (protects / does not protect); CHANGELOG; docs/E2E-VALIDATION.md E2E-20..23 (18/19 are Loop 55's on its branch); website Docs row, How-to count, Loop 56 card; mission docs/loops/loop-056-mission.md (ADR inside); demo transcript docs/loops/loop-056/demo-transcript.md; screenshots of the real app on the private virtual display.",
+    "Tools: tools/demo_terminal.py (isolated engine demo with any TUI path), tools/showcase/terminal_client.py and the showcase step loop56-terminal."
+  ],
+  "changedFiles": [
+    "engine/terminal.py",
+    "engine/terminal_runner.py",
+    "engine/sessions.py",
+    "engine/api.py",
+    "engine/mcp_agents.py",
+    "engine/mcp_clients.py",
+    "engine/repos.py",
+    "app/scripts/main.gd",
+    "app/scripts/session_card.gd",
+    "app/tools_showcase.gd",
+    "tests/python/test_loop56.py",
+    "tools/demo_terminal.py",
+    "tools/showcase/terminal_client.py",
+    "tools/howto/guides.py",
+    "docs/MCP.md",
+    "docs/E2E-VALIDATION.md",
+    "docs/loops/loop-056-mission.md",
+    "docs/loops/loop-056-report.json",
+    "docs/loops/loop-056/demo-transcript.md",
+    "docs/loops/loop-056/terminals-band.webp",
+    "docs/loops/loop-056/terminal-session.webp",
+    "docs/loops/loop-056/client-card.webp",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "public/index.html",
+    "public/docs.html",
+    "public/howto.html"
+  ],
+  "decisions": [
+    "Runner without a shell: engine/terminal_runner.py execs each checked command on the pane's TTY as the foreground process group; rejected: send-keys into a login shell after a text filter, respawn-pane per command (proposed; awaits the owner's confirmation)",
+    "Two locks, both off by default: owner terminal policy (programs, basics, repositories) + client profile key terminal (proposed; same shape as Loop 53 provisioning)",
+    "New tool « terminal », separate from « shell »; agents' shells unchanged; agents cannot create a governed terminal (proposed)",
+    "MCP surface: start_terminal, terminal_run, terminal_keys, terminal_status, listed at Drives and refused until allowed so ChatGPT's cached list needs no reconnection (proposed)",
+    "Owner shells are never lent to clients, terminals are never lent (proposed; the mandate allowed delegation, refusing it is the safer default)",
+    "Loop number 56: Loop 55 lives on its branch (ef8318f), not merged (assumed)",
+    "E2E ids 20-23 to avoid Loop 55's 18-19 on its branch (assumed)",
+    "Go: given in the owner's mandate (« authorizes immediate … DEVELOPMENT SESSION »); no merge, no deploy (confirmed by the owner, 2026-12-05)"
+  ],
+  "tests": [
+    {
+      "command": "python3 -m unittest tests.python.test_loop56",
+      "result": "passed",
+      "notes": "21 tests OK after the final edits (with test_repos: 52 OK): off by default and why, reader/unticked clients, shells refused at every door, policy refusals (shells, links to shells, relative paths, duplicates), owner-only policy (client token gets 401), 25 injection forms refused with their rule, quoted operators literal, path traversal/links/secret files/git HEAD:.env refused, policy re-read per command, MCP journey (exit, cwd, no leaked env, masking, pane header, audit), failure exit 3, time-out, curses program drawn and driven by keys, non-interactive keys refused except C-c, read-only basics with a planted repository fsmonitor/diff.external that never runs, idle typing runs nothing, stop and start again, 3-per-client limit, isolation from another client, owner shell and agent, agents cannot create one"
+    },
+    {
+      "command": "python3 -m unittest discover -s tests/python -t .",
+      "result": "failed",
+      "notes": "Run three times in this worktree with TMUX unset (owner's tmux server untouched: 11 sessions before, 12 after because the owner started « MCP Tunnel Manager Loop 022 Demo » meanwhile). Each run: 315 tests, 314 OK, 1 skipped, 1 failure, a different pre-existing wall-clock timing test each time (test_engine conversation order; test_engine shell working within 3 s, run while a showcase ran in parallel; test_repos key age, WSL clock stepped back). Each failing test passes alone 4/4 or 5/5. Every Loop 56 test passed in all three runs. Not claimed green."
+    },
+    {
+      "command": "godot --headless --path app --check-only --script res://scripts/main.gd (and session_card.gd, tools_showcase.gd)",
+      "result": "passed",
+      "notes": "0 script errors after godot --import"
+    },
+    {
+      "command": "tools/showcase.sh loop56-terminal (private virtual display, fictional workspace)",
+      "result": "passed",
+      "notes": "the real app: Repos › Terminals for clients band, the governed terminal session « Tunnels » (Terminal (governed), group ChatGPT) showing a stand-in curses dashboard opened by ChatGPT's MCP path, the client card with « opens terminals »; screenshots in docs/loops/loop-056/, looked at"
+    },
+    {
+      "command": "python3 tools/demo_terminal.py <mcp-tunnel-manager .venv/bin/mcp-tunnel-manager> mcp-tunnel-manager",
+      "result": "passed",
+      "notes": "isolated engine (port 18793, own tmux socket, temporary HOME, Brain off): refused before both locks, allowed after; ls | sh refused; git log ran (exit 0); the real MCP Tunnel Manager Textual dashboard rendered and was read with read_screen; q quit it (exit 0); stop recorded; audit complete. Its read-only discovery saw the owner's running tunnel-clients; nothing started, stopped or imported. Transcript: docs/loops/loop-056/demo-transcript.md"
+    },
+    {
+      "command": "tools/site.sh --check",
+      "result": "passed",
+      "notes": "How-to screenshots, links and anchors, nothing personal, weight 10228 KB"
+    },
+    {
+      "command": "ChatGPT through OpenAI's tunnel: E2E-20..23",
+      "result": "not_run",
+      "notes": "needs the owner's review, merge and engine restart first; production tunnels and the running engine were not touched"
+    }
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "The owner reviews the branch, then (separately approved) merges it after Loop 55 (both touch sessions.py, api.py, mcp_agents.py, main.gd, E2E plan, website loop list; Loop 56 kept its logic in new modules).",
+    "Through ChatGPT for real (not run): after merge and an engine restart by the owner, enable per docs/MCP.md › Turning it on, reconnect the connector, run E2E-20..23, fill docs/E2E-VALIDATION.md results.",
+    "Pre-existing, not fixed here: engine/review.py (Review view diff/status) and sessions.worktree_status run plain git in agents' folders; a repository config (core.fsmonitor, diff.external, textconv) can make them run a program. Same one-line hardening as repos.py is recommended.",
+    "Pre-existing flaky timing tests seen once each under load and passing alone: test_engine test_a_conversation_is_marked_seen_once_a_minute_not_at_every_refresh (wall-clock order) , test_a_shell_running_a_program_is_working (3 s wall-clock wait) and test_repos test_keys_are_checked_again_only_when_asked_and_only_those_checked_once (key age on the wall clock).",
+    "Approve or reject the Loop 56 proposals in the Second Brain (directive p5c00417cb7, decision p072a87f7cf, journal and card update)."
+  ],
+  "recommendedNextSteps": [
+    "Harden review.py and worktree_status git calls like repos.py (-c core.fsmonitor=false, --no-ext-diff, --no-textconv).",
+    "Consider per-program argument allowlists (subcommands) for owner-added programs, beyond args on/off.",
+    "Consider a resize tool for a governed terminal, and showing the client's name on session cards."
+  ],
+  "reportedAt": "2026-12-05",
+  "submittedBy": "Claude Code session 3af9b4cc (Agent Manager GD — Native Terminal Sessions)",
+  "cost": {
+    "durationSeconds": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "usd": null
+  }
+}

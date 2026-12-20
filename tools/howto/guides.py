@@ -272,7 +272,7 @@ guide(
      ("ChatGPT sees the sessions but cannot start one.", "Its level is <b>◉ Reads</b>, or no repository is ticked "
       "for it, or it asked for a shell: the answer it got says which."),
      ("ChatGPT shows four tools, or misses one after an update.", "Four is the « Reads » level; « Drives » has "
-      "sixteen. After an update of Agent Manager, the tunnel's MCP process still runs the old code: stop "
+      "twenty. After an update of Agent Manager, the tunnel's MCP process still runs the old code: stop "
       "<code>run</code> with Ctrl+C and start it again, then refresh the connector in ChatGPT's settings, which keeps "
       "the list it read last.")],
     [("Clients from outside", "docs.html#mcp-clients"), ("MCP examples", "docs.html#mcp-examples"),
