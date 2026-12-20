@@ -59,6 +59,10 @@ Nothing in this plan opens a port, changes a tunnel, or touches another reposito
 | E2E-21 | Governed terminal: injection refused | after the two locks, `terminal_run` `ls \| sh`, `cat ../x`, `cat .env` | each refused with its rule; nothing ran; each in the audit | `test_injection_is_refused_with_its_rule`, `test_paths_stay_inside_the_repository` |
 | E2E-22 | Governed terminal: MCP Tunnel Manager | `start_terminal`, `terminal_run mcp-tunnel-manager`, `read_screen`, `terminal_keys` `q`, `stop_session` | its dashboard as text; `q` → exit 0; the terminal shows « ChatGPT runs: mcp-tunnel-manager » | `test_a_curses_program_draws_and_takes_keys`; `tools/demo_terminal.py` (real program, isolated engine) |
 | E2E-23 | Governed terminal: isolation | a second client, or an agent, on that terminal; the client on your shell | refused every time | `IsolationTest` |
+| E2E-24 | Lifecycle off by default (Loop 57) | ChatGPT calls `my_profile`, then `close_session` on its own session | `lifecycle.on` false with `why`; refused; nothing changes; one « refused » line in `audit/lifecycle.jsonl` | `test_loop57 test_off_by_default_said_why_and_nothing_changes` |
+| E2E-25 | Close and restore (Loop 57) | « closes its sessions » on its card; `close_session` twice, then `restore_session`, then with `start` | closed then `already_archived`; its Brain key revoked; restored with a new key; started on its conversation | `test_close_is_stop_plus_history_idempotent_and_restore_brings_a_new_brain_key` |
+| E2E-26 | Cleanup plan and apply (Loop 57) | `cleanup_plan` `idle_more_than_h: 72`, `mine: true`; `cleanup_apply` with a wrong phrase, then the right one | the plan changes nothing; protected ones in `left_alone` with why; wrong phrase refused; a session used meanwhile skipped; nothing deleted | `test_plan_is_a_dry_run_apply_needs_the_phrase_and_checks_again` |
+| E2E-27 | Protections (Loop 57) | a busy session, a service, Remote Control, a dirty or unpushed folder, a kept one | `close_session` refused, each reason named | `Protections` |
 
 E2E-13 creates a second repository: run it only if the owner wants the resume tested for real; the automated test
 covers the rule.
@@ -82,6 +86,8 @@ Fill one line per check, with its kind of evidence. A check is « passed » only
 | E2E-18, E2E-19 | real, disposable local repositories | the real Claude Code 2.1.337 and the owner's real `~/.claude.json`, an engine of its own (temporary data folder, private tmux socket), two throw-away local repositories (nothing on GitHub) | ticked: `pre_trusted`, started with no question, `idle`; its worktree: no question; not ticked: `awaiting_trust`, nothing written by the engine; **Approve**: Claude Code started and recorded the trust itself. To be run again on a repository provisioned by ChatGPT | 2026-12-05 |
 | E2E-20 to E2E-23 | automated, and real in an isolated engine | `test_loop56`; `tools/demo_terminal.py` with the real MCP Tunnel Manager (temporary HOME, own engine and tmux; no tunnel started or stopped) | see `docs/loops/loop-056-report.json` | 2026-12-05 |
 | E2E-20 to E2E-23 through ChatGPT | not run | — | waits for the owner to enable it after review | — |
+| E2E-24 to E2E-27 | automated, and the real app on a private display | `test_loop57`; `tools/showcase.sh loop57-cleanup` (fictional workspace, own engine and tmux) | see `docs/loops/loop-057-report.json` and `docs/loops/loop-057/` | 2026-12-20 |
+| E2E-24 to E2E-27 through ChatGPT | not run | — | after merge, engine restart and the owner choosing Lifecycle on ChatGPT's card | — |
 
 E2E-10 to E2E-12 count for the strict launch and real MCP use, **not** for a provisioned repository: they must be run
 again there.

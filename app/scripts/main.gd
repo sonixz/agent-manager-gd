@@ -243,6 +243,12 @@ var rules_dialog: AcceptDialog
 var rules_rows: VBoxContainer
 var history_search: LineEdit
 var history_list: VBoxContainer
+var cleanup_box: VBoxContainer   # Loop 57: Clean up (plan, then close), above History
+var cleanup_data := {}
+var cleanup_plan := {}
+var cleanup_idle_h := 72.0
+var cleanup_states := {"ended": true, "missing": true, "running": false}
+var cleanup_rc := false
 var finish_dialog: ConfirmationDialog
 var finish_info: Label
 var finish_merge: CheckBox
@@ -2697,10 +2703,19 @@ func _history_view() -> Control:
 	scroll.size_flags_vertical = SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(scroll)
+	var inner := VBoxContainer.new()
+	inner.size_flags_horizontal = SIZE_EXPAND_FILL
+	inner.add_theme_constant_override("separation", 10)
+	scroll.add_child(inner)
+	cleanup_box = VBoxContainer.new()   # Loop 57
+	cleanup_box.name = "CleanUp"
+	cleanup_box.add_theme_constant_override("separation", 6)
+	inner.add_child(cleanup_box)
+	_load_lifecycle()
 	history_list = VBoxContainer.new()
 	history_list.size_flags_horizontal = SIZE_EXPAND_FILL
 	history_list.add_theme_constant_override("separation", 8)
-	scroll.add_child(history_list)
+	inner.add_child(history_list)
 	return v
 
 
@@ -2720,6 +2735,236 @@ func _load_history() -> void:
 		none.text = "Nothing matches."
 		none.add_theme_color_override("font_color", AmTheme.col("MUTED"))
 		history_list.add_child(none)
+
+
+# ------------------------------------------------------------------ Loop 57: Clean up (a plan first, then close; never delete)
+func _restore(id: String) -> void:
+	var r := await engine.call_api("POST", "/sessions/%s/restore" % id, {})
+	_toast(str(r["error"]) if r.has("error") else "Back in the sidebar: resume it when you want")
+	await refresh()
+	_load_history()
+	_load_lifecycle()
+
+
+func _load_lifecycle() -> void:
+	var r := await engine.call_api("GET", "/lifecycle?states=running,ended,missing", null, true, 30.0)
+	if r.has("error"):
+		return
+	cleanup_data = r
+	_render_cleanup()
+
+
+const IDLE_BUCKETS := [["< 1 h", 0.0, 1.0], ["1–24 h", 1.0, 24.0], ["1–7 days", 24.0, 168.0], ["7–30 days", 168.0, 720.0], ["> 30 days", 720.0, 1e12]]
+
+
+## How idle the sessions are (real activity, not merely alive), each bar split: closable (mint) and protected (warm).
+func _idle_histogram(rows: Array) -> Control:
+	var counts := []
+	for b in IDLE_BUCKETS:
+		counts.append([0, 0])
+	for s in rows:
+		var lc: Dictionary = s.get("lifecycle", {})
+		var idle := float(lc.get("idle_h", 0))
+		for i in IDLE_BUCKETS.size():
+			if idle >= float(IDLE_BUCKETS[i][1]) and idle < float(IDLE_BUCKETS[i][2]):
+				counts[i][0 if (lc.get("protected", []) as Array).is_empty() else 1] += 1
+	var most := 1
+	for c in counts:
+		most = maxi(most, c[0] + c[1])
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	for i in IDLE_BUCKETS.size():
+		var col := VBoxContainer.new()
+		col.alignment = BoxContainer.ALIGNMENT_END
+		col.custom_minimum_size = Vector2(86, 92)
+		col.add_theme_constant_override("separation", 0)
+		var n := Label.new()
+		n.text = str(counts[i][0] + counts[i][1])
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.add_theme_font_size_override("font_size", 12)
+		col.add_child(n)
+		for part in [[counts[i][1], AmTheme.col("WARM")], [counts[i][0], AmTheme.col("MINT")]]:
+			if int(part[0]) == 0:
+				continue
+			var bar := ColorRect.new()
+			bar.color = Color(part[1], 0.85)
+			bar.custom_minimum_size = Vector2(86, 60.0 * float(part[0]) / float(most))
+			col.add_child(bar)
+		var cap := Label.new()
+		cap.text = str(IDLE_BUCKETS[i][0])
+		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cap.add_theme_font_size_override("font_size", 11)
+		cap.add_theme_color_override("font_color", AmTheme.col("MUTED"))
+		col.add_child(cap)
+		h.add_child(col)
+	var key := VBoxContainer.new()
+	key.alignment = BoxContainer.ALIGNMENT_END
+	key.add_child(_chip("closable", true))
+	var pl := _chip("protected", "warn")
+	pl.add_theme_color_override("font_color", AmTheme.col("WARM"))
+	key.add_child(pl)
+	h.add_child(key)
+	return h
+
+
+func _render_cleanup() -> void:
+	if cleanup_box == null or not is_instance_valid(cleanup_box):
+		return
+	for c in cleanup_box.get_children():
+		cleanup_box.remove_child(c)
+		c.queue_free()
+	var rows: Array = cleanup_data.get("sessions", [])
+	var protected_n := 0
+	for s in rows:
+		if not (s.get("lifecycle", {}).get("protected", []) as Array).is_empty():
+			protected_n += 1
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", AmTheme.box(AmTheme.col("PANEL"), 10, Color(AmTheme.col("MINT"), 0.35), 1, 12))
+	cleanup_box.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	panel.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	v.add_child(head)
+	var t := Label.new()
+	t.text = "⌫ Clean up"
+	t.add_theme_font_size_override("font_size", 16)
+	t.add_theme_font_override("font", AmTheme.ui_font(650))
+	head.add_child(t)
+	head.add_child(_chip("%d sessions · %d protected" % [rows.size(), protected_n], null))
+	var note := _wrap("Closing stops a session and puts it in History: nothing is deleted, its conversation stays and Restore brings it back (with a new Brain key). A plan comes first and changes nothing; busy sessions, services (tunnels, Second Brain…), Remote Control, uncommitted, unpushed or unmerged work, cloud machines, loans and the sessions you keep are never in it.")
+	note.add_theme_font_size_override("font_size", 12)
+	note.add_theme_color_override("font_color", AmTheme.col("FAINT"))
+	v.add_child(note)
+	v.add_child(_idle_histogram(rows))
+	var f := HFlowContainer.new()
+	f.add_theme_constant_override("h_separation", 12)
+	v.add_child(f)
+	f.add_child(_muted("Idle for more than"))
+	var idle := OptionButton.new()
+	for it in [["1 day", 24.0], ["3 days", 72.0], ["7 days", 168.0], ["30 days", 720.0]]:
+		idle.add_item(it[0])
+		idle.set_item_metadata(idle.item_count - 1, it[1])
+		if is_equal_approx(float(it[1]), cleanup_idle_h):
+			idle.select(idle.item_count - 1)
+	idle.item_selected.connect(func(i: int) -> void: cleanup_idle_h = float(idle.get_item_metadata(i)))
+	f.add_child(idle)
+	for st in [["ended", "ended"], ["missing", "terminal gone"], ["running", "running, idle"]]:
+		var cb := CheckBox.new()
+		cb.text = st[1]
+		cb.button_pressed = bool(cleanup_states.get(st[0], false))
+		var key: String = st[0]
+		cb.toggled.connect(func(b: bool) -> void: cleanup_states[key] = b)
+		f.add_child(cb)
+	var rc := CheckBox.new()
+	rc.text = "include Remote Control"
+	rc.tooltip_text = "Sessions with Remote Control on are left alone unless you include them here"
+	rc.button_pressed = cleanup_rc
+	rc.toggled.connect(func(b: bool) -> void: cleanup_rc = b)
+	f.add_child(rc)
+	f.add_child(_small("Plan (changes nothing)", func() -> void: _cleanup_plan(), "Lists what would be closed and what is left alone, with why"))
+	if not cleanup_plan.is_empty():
+		v.add_child(_cleanup_plan_view())
+	var audit: Array = cleanup_data.get("audit", [])
+	for e in audit.slice(maxi(0, audit.size() - 3)):
+		var l := _muted("%s · %s · %s%s" % [_date(float(e.get("time", 0))), str(e.get("event", "")), str(e.get("by", "")),
+			(" · " + str(e.get("name", e.get("session", e.get("plan", ""))))) if e.has("name") or e.has("session") or e.has("plan") else ""])
+		l.add_theme_font_size_override("font_size", 11)
+		v.add_child(l)
+
+
+func _cleanup_plan() -> void:
+	var states := []
+	for k in cleanup_states:
+		if cleanup_states[k]:
+			states.append(k)
+	if states.is_empty():
+		_toast("Tick at least one: ended, terminal gone or running")
+		return
+	var r := await engine.call_api("POST", "/lifecycle/plan", {"idle_more_than_h": cleanup_idle_h, "states": states,
+		"include_remote_control": cleanup_rc}, true, 60.0)
+	if r.has("error"):
+		_toast(str(r["error"]))
+		return
+	cleanup_plan = r
+	_render_cleanup()
+
+
+func _cleanup_plan_view() -> Control:
+	var p := cleanup_plan
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	var would: Array = p.get("would_close", [])
+	var left: Array = p.get("left_alone", [])
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	box.add_child(h)
+	var tl := Label.new()
+	tl.text = "Plan · %d to close · %d left alone · valid ten minutes" % [would.size(), left.size()]
+	tl.add_theme_font_override("font", AmTheme.ui_font(650))
+	tl.size_flags_horizontal = SIZE_EXPAND_FILL
+	h.add_child(tl)
+	if not would.is_empty():
+		var go := _small("Close %d sessions…" % would.size(), func() -> void:
+			_confirm("Close these %d sessions? Each is stopped and put in History, nothing is deleted; each is checked again now and skipped if it changed." % would.size(),
+				func() -> void: _cleanup_apply()), "Stops them and puts them in History")
+		h.add_child(go)
+	h.add_child(_small("✕", func() -> void:
+		cleanup_plan = {}
+		_render_cleanup(), "Forget this plan"))
+	for it in would:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var ok := _chip(str(it.get("name", "")), true)
+		ok.size_flags_horizontal = SIZE_EXPAND_FILL
+		row.add_child(ok)
+		row.add_child(_muted("%s · idle %s · %s" % [str(it.get("group", "")) if str(it.get("group", "")) != "" else "no group",
+			_hours(float(it.get("idle_h", 0))), str(it.get("state", ""))]))
+		var sid := str(it.get("id", ""))
+		row.add_child(_small("Keep", func() -> void:
+			await engine.call_api("POST", "/sessions/%s/keep" % sid, {"on": true})
+			_toast("Kept: never cleaned up")
+			await _cleanup_plan(), "Pin it: no cleanup and no client closes it"))
+		box.add_child(row)
+	for it in left.slice(0, 12):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var lk := _chip(str(it.get("name", "")), "warn")
+		lk.add_theme_color_override("font_color", AmTheme.col("WARM"))
+		row.add_child(lk)
+		var why := _muted(" · ".join((it.get("why", []) as Array).slice(0, 2)))
+		why.add_theme_font_size_override("font_size", 11)
+		why.size_flags_horizontal = SIZE_EXPAND_FILL
+		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(why)
+		box.add_child(row)
+	if left.size() > 12:
+		box.add_child(_muted("…and %d more left alone" % (left.size() - 12)))
+	return box
+
+
+static func _hours(h: float) -> String:
+	if h < 1.0:
+		return "%d min" % int(h * 60.0)
+	if h < 48.0:
+		return "%d h" % int(h)
+	return "%d days" % int(h / 24.0)
+
+
+func _cleanup_apply() -> void:
+	var p := cleanup_plan
+	var r := await engine.call_api("POST", "/lifecycle/apply", {"plan_id": str(p.get("plan_id", "")), "hash": str(p.get("hash", "")),
+		"confirm": str(p.get("confirm", ""))}, true, 120.0)
+	if r.has("error"):
+		_toast(str(r["error"]))
+		return
+	var skipped: Array = r.get("skipped", [])
+	_toast("Closed %d, in History%s" % [(r.get("closed", []) as Array).size(), (" · %d skipped (they changed or are protected now)" % skipped.size()) if not skipped.is_empty() else ""])
+	cleanup_plan = {}
+	await refresh()
+	_load_history()
+	_load_lifecycle()
 
 
 func _history_row(h: Dictionary) -> Control:
@@ -2750,6 +2995,8 @@ func _history_row(h: Dictionary) -> Control:
 	st.add_theme_font_size_override("font_size", 12)
 	st.size_flags_horizontal = SIZE_EXPAND_FILL
 	top.add_child(st)
+	if archived and not SessionCard.plain(str(h["tool"])):   # Loop 57: back in the sidebar, not started (a new Brain key if it documented)
+		top.add_child(_small("Restore", func() -> void: _restore(id), "Back in the sidebar, not started; resume it when you want"))
 	if not SessionCard.plain(str(h["tool"])):
 		top.add_child(_small("Resume", func() -> void: _resume(id, ""), "Starts it again on its latest conversation"))
 		top.add_child(_small("Fork…", func() -> void: _fork(id), "A new session on a copy of the conversation"))
@@ -7553,6 +7800,7 @@ func _build_menus() -> void:
 	row_menu.add_item("Finish its git branch…", 9)
 	row_menu.add_item("Wrap up: its summary, then archive", 11)
 	row_menu.add_item("Archive (kept in History)", 10)
+	row_menu.add_check_item("Keep: never cleaned up", 13)   # Loop 57: the owner's pin
 	move_menu = PopupMenu.new()
 	move_menu.about_to_popup.connect(func() -> void:
 		move_menu.clear()
@@ -7575,7 +7823,8 @@ func _build_menus() -> void:
 		row_menu.set_item_disabled(row_menu.get_item_index(8), not agent)
 		row_menu.set_item_disabled(row_menu.get_item_index(12), not agent)
 		row_menu.set_item_disabled(row_menu.get_item_index(9), str(s.get("worktree", "")) == "")
-		row_menu.set_item_disabled(row_menu.get_item_index(11), not agent or str(s.get("state", "")) != "running"))
+		row_menu.set_item_disabled(row_menu.get_item_index(11), not agent or str(s.get("state", "")) != "running")
+		row_menu.set_item_checked(row_menu.get_item_index(13), int(s.get("keep", 0)) == 1))
 	row_menu.id_pressed.connect(_on_row_menu)
 	add_child(row_menu)
 	group_menu = PopupMenu.new()
@@ -7799,6 +8048,13 @@ func _on_row_menu(mid: int) -> void:
 		return
 	if mid == 10:
 		_archive(menu_target)
+		return
+	if mid == 13:
+		var kid := menu_target
+		var on := int(_session(kid).get("keep", 0)) != 1
+		var kr := await engine.call_api("POST", "/sessions/%s/keep" % kid, {"on": on})
+		_toast(str(kr["error"]) if kr.has("error") else ("Kept: no client and no cleanup closes it" if on else "No longer pinned"))
+		await refresh()
 		return
 	if mid == 11:
 		_wrap_up(menu_target)
@@ -8256,7 +8512,7 @@ func _connect_rows() -> Array:
 			_toast("Copied")))
 	rows.append(HSeparator.new())
 	rows.append(_title("Clients from outside: ChatGPT and others"))
-	rows.append(_wrap("A tool that runs elsewhere and reaches this computer through a tunnel, like ChatGPT through OpenAI's tunnel (tunnel-client): no port is opened, the tunnel calls out. Each client has its own key, kept in Agent Manager's folder for the command the tunnel starts, and a level the engine checks on every call. « Reads »: the sessions, their state and their screens, secrets masked. « Drives »: also starts Claude Code or Codex sessions of its own in the repositories you tick, at most the level you choose, and writes only to those; never a shell, a cloud machine or a port; a governed terminal (allowlisted programs only) only if you tick « opens terminals » and allow programs in Repos. Remove it and it is cut at once."))
+	rows.append(_wrap("A tool that runs elsewhere and reaches this computer through a tunnel, like ChatGPT through OpenAI's tunnel (tunnel-client): no port is opened, the tunnel calls out. Each client has its own key, kept in Agent Manager's folder for the command the tunnel starts, and a level the engine checks on every call. « Reads »: the sessions, their state and their screens, secrets masked. « Drives »: also starts Claude Code or Codex sessions of its own in the repositories you tick, at most the level you choose, and writes only to those; never a shell, a cloud machine or a port; a governed terminal (allowlisted programs only) only if you tick « opens terminals » and allow programs in Repos; closing sessions (stop + History, never a delete) only if you choose it in its card. Remove it and it is cut at once."))
 	clients_box = VBoxContainer.new()
 	clients_box.add_theme_constant_override("separation", 10)
 	clients_box.add_child(_muted("Reading the clients…"))
@@ -8464,6 +8720,24 @@ func _client_profile(c: Dictionary) -> Control:
 		_confirm("Let %s open governed terminals? It runs only the programs you allowlist in Repos › Terminals for clients, one at a time, without a shell, inside the repositories you open to it; each command is checked, shown in its terminal and logged. An allowlisted program's own features are the program's: allowlist only programs you trust." % who,
 			func() -> void: _set_client_profile(cid, {"terminal": true}, "%s may open governed terminals" % who)))
 	row.add_child(term)
+	var life := OptionButton.new()   # Loop 57: close, restore, clean up; off by default, the owner's sessions only when chosen
+	life.add_theme_font_size_override("font_size", 12)
+	for it in [["lifecycle: off", "off"], ["closes its sessions", "own"], ["closes its and yours", "owner"]]:
+		life.add_item(it[0])
+		life.set_item_metadata(life.item_count - 1, it[1])
+	var cur_life := str(p.get("lifecycle", "off"))
+	life.select(maxi(0, ["off", "own", "owner"].find(cur_life)))
+	life.tooltip_text = "Whether it may close sessions (stop + History, never delete), restore them and clean up with a plan it shows first. Protected sessions are never closed: busy, services, Remote Control, uncommitted or unpushed work, cloud machines, loans, the ones you keep."
+	life.item_selected.connect(func(i: int) -> void:
+		var m := str(life.get_item_metadata(i))
+		if m == "off":
+			_set_client_profile(cid, {"lifecycle": "off"}, "%s no longer closes sessions" % who)
+			return
+		life.select(maxi(0, ["off", "own", "owner"].find(cur_life)))
+		var what := "the sessions it started (and theirs)" if m == "own" else "the sessions it started and YOUR sessions too (never another client's)"
+		_confirm("Let %s close %s? Closing stops a session and puts it in History, nothing is deleted; it can restore them and clean up with a plan it shows first and you confirm in words. Busy sessions, services, Remote Control, uncommitted or unpushed work, cloud machines, loans and the sessions you keep are never closed." % [who, what],
+			func() -> void: _set_client_profile(cid, {"lifecycle": m}, "%s may close %s" % [who, "its sessions" if m == "own" else "its sessions and yours"])))
+	row.add_child(life)
 	box.add_child(row)
 	for kind in [["mcps", "MCP servers it may give them:", clients_last.get("mcps", []), "none in ⌁ MCP yet"],
 			["experts", "Experts it may launch:", clients_last.get("experts", []), "no expert yet"]]:

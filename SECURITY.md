@@ -84,6 +84,12 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
   (`engine/safegit.py`). A finish that would merge is refused, with the key names, when the repository's config names
   a filter, merge or diff driver: you merge such a branch yourself. A folder outside a ticked repository is trusted
   only if that repository lists it in `git worktree list`: a `.git` file that merely points at it is refused.
+- **Sessions' lifecycle for clients** (Loop 57): off for every client. Its card says whether it may close (stop +
+  History) and restore its own sessions, or yours too, never another client's. Nothing is ever deleted through MCP
+  (no session removed, no file, worktree or branch). A cleanup is a plan first (it changes nothing), then applied
+  with its id, hash and an exact phrase within ten minutes, by the client that made it, each session checked again.
+  Busy sessions, services, Remote Control (unless included), uncommitted/unpushed/unmerged work, cloud machines,
+  loans and the sessions you keep are never closed this way. Every decision is in `audit/lifecycle.jsonl`.
 - **Agents and cloud machines**: through Agent Manager's MCP server an agent can only *ask* for a machine, its
   destruction or its exposure: the request waits in « They wait for you » and the engine does it only on your
   approval. It acts at once only on its own machines (pause, start within the budget, close to the internet), at most

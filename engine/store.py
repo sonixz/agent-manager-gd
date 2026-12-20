@@ -105,6 +105,9 @@ class Store:
                 db.execute("ALTER TABLE sessions ADD COLUMN stopped_at REAL NOT NULL DEFAULT 0")
                 for col in ("stopped_by", "stopped_by_name", "stop_reason", "final_state"):
                     db.execute(f"ALTER TABLE sessions ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+            if "last_activity" not in cols:  # Loop 57: when it was last seen doing something (not just alive), and the owner's keep pin
+                db.execute("ALTER TABLE sessions ADD COLUMN last_activity REAL NOT NULL DEFAULT 0")
+                db.execute("ALTER TABLE sessions ADD COLUMN keep INTEGER NOT NULL DEFAULT 0")
             gcols = {r[1] for r in db.execute("PRAGMA table_info(groups)")}
             if "level" not in gcols:  # a group's default level
                 db.execute("ALTER TABLE groups ADD COLUMN level TEXT NOT NULL DEFAULT ''")
@@ -158,7 +161,8 @@ class Store:
                                                             "brain_client", "remote_control", "brain_document", "level", "role", "model",
                                                             "git_push", "git_merge", "access", "extra_dirs", "os_sandbox", "secrets", "expert", "machines_auto", "mcps", "client",
                                                             "stopped_at", "stopped_by", "stopped_by_name", "stop_reason", "final_state",
-                                                            "brain_direct", "brain_parked", "launch_request")}
+                                                            "brain_direct", "brain_parked", "launch_request",
+                                                            "last_activity", "keep")}
         if not allowed:
             return
         sets = ", ".join(f"{k} = :{k}" for k in allowed)

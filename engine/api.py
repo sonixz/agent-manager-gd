@@ -44,6 +44,29 @@ def make_handler(sessions: Sessions, token: str):
             got = self.headers.get("Authorization", "")
             return hmac.compare_digest(got, "Bearer " + token)
 
+        @staticmethod
+        def _lifecycle_filters(q: dict) -> dict:
+            """Loop 57: list filters from a query string or a body (states, activity, tool, group, name,
+            idle_more_than_h, older_than_h, mine, include_remote_control)."""
+            def one(k):
+                v = q.get(k)
+                return (v[0] if isinstance(v, list) else v) if v not in (None, [], "") else None
+            f = {}
+            st = q.get("states")
+            if st:
+                st = st if isinstance(st, list) else [st]
+                f["states"] = [x for s in st for x in str(s).split(",") if x]
+            for k in ("activity", "tool", "group", "name"):
+                if one(k) is not None:
+                    f[k] = str(one(k))
+            for k in ("idle_more_than_h", "older_than_h"):
+                if one(k) is not None:
+                    f[k] = float(one(k))
+            for k in ("mine", "include_remote_control"):
+                if one(k) is not None:
+                    f[k] = str(one(k)).lower() in ("1", "true", "yes")
+            return f
+
         def _body(self) -> dict:
             n = int(self.headers.get("Content-Length") or 0)
             if n > (30_000_000 if self.path.startswith("/voice") else 1_000_000):
@@ -141,6 +164,26 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(201, sessions.github_create(str(b.get("name", "")), str(b.get("visibility", "private")),
                                                                    str(b.get("description", "")), str(b.get("local_path", "")),
                                                                    bool(b.get("write", True))))
+                if parts == ["lifecycle"] and method == "GET":   # Loop 57: sessions by activity and age, protections, audit
+                    f = self._lifecycle_filters(parse_qs(url.query))
+                    rows = sessions.lifecycle.select(f)
+                    return self._reply(200, {"sessions": [{"id": d["id"], "name": d["name"], "grp": d.get("grp", ""), "tool": d.get("tool"),
+                                                           "state": d.get("state"), "activity": d.get("activity"), "client": d.get("client", ""),
+                                                           "lifecycle": v} for d, v in rows],
+                                             "audit": sessions.lifecycle.history(50)})
+                if parts == ["lifecycle", "plan"] and method == "POST":
+                    return self._reply(200, sessions.lifecycle.plan(self._lifecycle_filters(self._body())))
+                if parts == ["lifecycle", "apply"] and method == "POST":
+                    b = self._body()
+                    return self._reply(200, sessions.lifecycle.apply(str(b.get("plan_id", "")), str(b.get("hash", "")), str(b.get("confirm", ""))))
+                if len(parts) == 3 and parts[0] == "sessions" and parts[2] in ("keep", "close", "restore") and method == "POST":
+                    b = self._body()
+                    if parts[2] == "keep":
+                        return self._reply(200, sessions.lifecycle.set_keep(parts[1], bool(b.get("on", True))))
+                    if parts[2] == "close":
+                        return self._reply(200, sessions.lifecycle.close(parts[1], None, str(b.get("reason", "")),
+                                                                         bool(b.get("include_remote_control"))))
+                    return self._reply(200, sessions.lifecycle.restore(parts[1], None, bool(b.get("start")), bool(b.get("fresh"))))
                 if parts == ["terminal-policy"] and method == "GET":   # Loop 56: the owner's policy for clients' terminals
                     return self._reply(200, {"policy": sessions.terminal.policy(), "basics": sessions.terminal.basics(),
                                              "audit": sessions.terminal.audit_tail(50)})
@@ -658,9 +701,22 @@ def make_handler(sessions: Sessions, token: str):
                                              "profile": client["profile"], "profile_legacy": client["profile_legacy"],
                                              **({"launch_options": sessions.client_launch_options(client),
                                                  "provisioning": sessions.provisioner.capability(client),
-                                                 "terminal": sessions.terminal.allowed(client)} if drive else {})})
+                                                 "terminal": sessions.terminal.allowed(client),
+                                                 "lifecycle": sessions.lifecycle.allowed(client)} if drive else {})})
                 if parts == ["sessions"] and method == "GET":
-                    return self._reply(200, {"sessions": [sessions.client_view(s) for s in sessions.list()]})
+                    q = parse_qs(url.query)
+                    f = self._lifecycle_filters(q)
+                    if not f and q.get("lifecycle", [""])[0] not in ("1", "true"):
+                        return self._reply(200, {"sessions": [sessions.client_view(s) for s in sessions.list()]})
+                    # Loop 57: filtered, each with its lifecycle (age, real last activity, protections, actions)
+                    return self._reply(200, {"sessions": [{**sessions.client_view(d), "lifecycle": v}
+                                                          for d, v in sessions.lifecycle.select(f, client)]})
+                if parts == ["cleanup", "plan"] and method == "POST" and drive:   # Loop 57: a dry run, nothing changed
+                    return self._reply(200, sessions.lifecycle.plan(self._lifecycle_filters(self._body()), client))
+                if parts == ["cleanup", "apply"] and method == "POST" and drive:
+                    b = self._body()
+                    return self._reply(200, sessions.lifecycle.apply(str(b.get("plan_id", "")), str(b.get("hash", "")),
+                                                                     str(b.get("confirm", "")), client))
                 if parts == ["experts"] and method == "GET":
                     st = sessions.experts.state()
                     return self._reply(200, {"experts": [{"name": e["name"], "title": e.get("title", ""), "tool": e.get("tool", "")}
@@ -714,6 +770,12 @@ def make_handler(sessions: Sessions, token: str):
                         b = self._body()
                         return self._reply(200, sessions.stop_by(sid, str(b.get("mode", "stop")), str(b.get("reason", "")),
                                                                  str(b.get("descendants", "refuse")), client=client))
+                    if method == "POST" and action in ("close", "restore") and drive:   # Loop 57: never a delete
+                        b = self._body()
+                        if action == "close":
+                            return self._reply(200, sessions.lifecycle.close(sid, client, str(b.get("reason", "")),
+                                                                             bool(b.get("include_remote_control"))))
+                        return self._reply(200, sessions.lifecycle.restore(sid, client, bool(b.get("start")), bool(b.get("fresh"))))
                     if method == "POST" and action == "send":
                         if sessions.client_owns(client, sid).get("tool") == "terminal":   # Loop 56
                             raise ValueError("a governed terminal takes commands with terminal_run and keys with terminal_keys")

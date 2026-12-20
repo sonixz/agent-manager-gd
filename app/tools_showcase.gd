@@ -2524,6 +2524,55 @@ for i in range(600):
 			await wait(0.6)
 			_plain_paths()
 			await shot("client-card")
+		"loop57-cleanup":  # Loop 57: History › Clean up, a plan that changes nothing, then the client card's Lifecycle
+			for l57_g in ["Orbit API", "Acme Store", "Online"]:
+				await main.engine.call_api("POST", "/groups", {"name": l57_g})
+			var l57_made := [["Fix login bug", "Orbit API"], ["Docs pass", "Orbit API"], ["Old spike: GraphQL", "Orbit API"],
+				["Checkout tests", "Acme Store"], ["Prototype maps", "Acme Store"], ["Release 0.9", "Acme Store"],
+				["OpenAI tunnel · health", "Online"], ["Second Brain watcher", "Online"], ["Remote demo", ""], ["Scratch", ""]]
+			for l57_it in l57_made:
+				await main.engine.call_api("POST", "/sessions", {"name": l57_it[0], "tool": "shell", "cwd": code, "group": l57_it[1]})
+			var l57_ages := {"Fix login bug": {"created_h": 30, "idle_h": 0.3}, "Docs pass": {"created_h": 200, "idle_h": 120},
+				"Old spike: GraphQL": {"created_h": 900, "idle_h": 860}, "Checkout tests": {"created_h": 100, "idle_h": 80},
+				"Prototype maps": {"created_h": 600, "idle_h": 400}, "Release 0.9": {"created_h": 700, "idle_h": 300, "keep": 1},
+				"OpenAI tunnel · health": {"created_h": 900, "idle_h": 500}, "Second Brain watcher": {"created_h": 800, "idle_h": 200},
+				"Remote demo": {"created_h": 300, "idle_h": 150, "remote": 1}, "Scratch": {"created_h": 5, "idle_h": 4}}
+			var l57_said := []
+			var l57_file := OS.get_environment("AGMGD_HOME").path_join("ages.json")
+			_write(l57_file, JSON.stringify(l57_ages))
+			OS.execute("python3", [ProjectSettings.globalize_path("res://").path_join("../tools/showcase/age_sessions.py"), l57_file], l57_said, true)
+			report.append("loop57 aged: " + "".join(l57_said).strip_edges())
+			await main.refresh()
+			for l57_nm in ["Old spike: GraphQL", "Prototype maps", "Docs pass"]:
+				await main.engine.call_api("POST", "/sessions/%s/stop" % _sid(l57_nm), {})
+			await main.refresh()
+			main.set_view("history")
+			await wait(2.0)
+			main.cleanup_states["running"] = true   # the idle ones too: the protected ones show why they stay
+			await main._load_lifecycle()
+			await wait(0.6)
+			await main._cleanup_plan()
+			await wait(1.0)
+			_plain_paths()
+			await shot("cleanup-plan")
+			report.append("loop57 plan: %d to close, %d left alone" % [(main.cleanup_plan.get("would_close", []) as Array).size(), (main.cleanup_plan.get("left_alone", []) as Array).size()])
+			await main._cleanup_apply()
+			await wait(2.0)
+			main.history_search.text = ""
+			await main._load_history()
+			await wait(1.0)
+			await shot("cleanup-done")
+			var l57_gpt: Dictionary = await main.engine.call_api("POST", "/mcp-clients", {"name": "ChatGPT", "level": "drive", "cap": "auto"})
+			await main.engine.call_api("POST", "/mcp-clients/%s/set" % str(l57_gpt.get("id", "")), {"profile": {"lifecycle": "own"}})
+			main.set_view("connect")
+			await wait(2.0)
+			await main._load_clients()
+			await wait(0.6)
+			var l57_sc: ScrollContainer = main.clients_box.get_parent().get_parent()
+			l57_sc.scroll_vertical = 100000
+			await wait(0.6)
+			_plain_paths()
+			await shot("client-lifecycle")
 		"howto-agents":
 			var g := "agents"
 			var lead: Dictionary = await main.engine.call_api("POST", "/sessions", {"name": "Release lead", "tool": "claude", "cwd": code.path_join("orbit-api"), "group": "Orbit API", "brain": true})

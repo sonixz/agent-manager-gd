@@ -90,6 +90,8 @@ flowchart TB
   sessions --> sbx["engine/sandboxes.py · cloud machines"]
   sessions --> trust["engine/workspace_trust.py · Claude Code's trust"]
   sessions --> term["engine/terminal.py, terminal_runner.py · governed terminals"]
+  sessions --> life["engine/lifecycle.py · close, restore, cleanup plan/apply"]
+  life --> sgit
   sessions --> store[("store.py · SQLite in AGMGD_HOME")]
   repos --> sgit["engine/safegit.py · git without the repository's programs"]
   trust --> sgit

@@ -5,6 +5,18 @@ Newest first.
 
 ## Unreleased: alpha
 
+### Sessions' lifecycle: close, restore, clean up, never delete (Loop 57, on its branch)
+- **History › Clean up**: how idle your sessions really are (a chart by days, closable and protected), a plan that
+  changes nothing (what it would close, what it leaves and why), then « Close N sessions… ». Closing = stop + History:
+  nothing is deleted, Restore brings a session back (with a new Second Brain key).
+- Protected, never closed by a cleanup or a client: busy sessions, sessions running under it, services (tunnels,
+  Second Brain…), Remote Control unless included, uncommitted, unpushed or unmerged work, cloud machines, loans, and
+  the sessions you pin with **Keep** (the session's menu).
+- A client you allow (its card: « closes its sessions » or « closes its and yours ») gets `close_session`,
+  `restore_session`, `cleanup_plan` and `cleanup_apply`, and `list_sessions` filters (state, activity, idle, age)
+  with each session's real last activity and protections. `stop_session` on an ended session now says
+  `already_stopped` instead of an error. Every decision in `audit/lifecycle.jsonl`.
+
 ### Loops 55 and 56 together, and git that runs none of the repository's programs (Loop 56a, on its branch)
 - Loops 55 and 56 now live on one branch from main, both whole.
 - The diff review, a worktree's status, finishing a session, Repos and the trust check run git with the repository's

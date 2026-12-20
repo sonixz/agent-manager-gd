@@ -191,6 +191,8 @@ class Sessions:
         self.trust = WorkspaceTrust(self)   # Loop 55: Claude Code's trust, for the repositories the owner ticks
         from .terminal import Terminals
         self.terminal = Terminals(self)        # Loop 56: governed terminals for clients the owner allows
+        from .lifecycle import Lifecycle
+        self.lifecycle = Lifecycle(self)       # Loop 57: close, restore, cleanup plan/apply, real last activity
         self.keys_store = Keys(self.home)
         from .vault import Vault
         self.vault = Vault(self.home, self.keys_store)   # named secrets, given session by session (Loop 39)
@@ -1087,6 +1089,8 @@ class Sessions:
             from .machine_requests import describe as _say
             machine_request = {"id": asks["id"], "kind": asks["kind"], "what": _say(asks)}
             activity, message = "waiting", "asks you to " + machine_request["what"]
+        if state == "running":
+            self.lifecycle.observe(rec, activity)   # Loop 57: seen busy = active now (written at most every 30 s)
         if rec.get("archived"):
             state, activity = "archived", "archived"
         elif rec["id"] in self._wrapping and state == "running":
@@ -1896,6 +1900,7 @@ class Sessions:
         self.tmux.send_text(self.tmux_name(sid), text, enter)
         self._answered[sid] = (time.time(), time.monotonic())
         self._questions.pop(sid, None)
+        self.lifecycle.touch(sid)   # Loop 57: a message sent to it is activity
 
     KEYS = {"Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "BTab", "y", "n", "1", "2", "3"}
 
@@ -2068,8 +2073,9 @@ class Sessions:
                              + ". Stop them first, or ask again with descendants: cascade")
         if any(self.sandboxes.by_session(d["id"]) for d in under):
             raise PermissionError("a session under it runs on a cloud machine: the owner stops that one")
-        if not under and not self._running(sid):
-            raise ValueError("this session has already ended (restart_session brings it back)")
+        if not under and not self._running(sid):   # Loop 57: idempotent, said, nothing done
+            return {"stopped": [], "already_stopped": True, "id": sid, "name": rec["name"],
+                    "note": "this session has already ended: nothing done (restart_session or resume brings it back)"}
         order = sorted(under, key=lambda d: -self.depth_of(d["id"])) + ([rec] if self._running(sid) else [])
         return {"stopped": [self._stop_recorded(d["id"], who, who_name, reason) for d in order],
                 "note": "ended, nothing deleted: resume or restart_session brings each one back on its conversation"}

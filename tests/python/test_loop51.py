@@ -252,7 +252,8 @@ class StopSessionTest(Loop51Base):
             self.assertEqual((d["stopped"]["by"], d["stopped"]["by_name"], d["stopped"]["reason"]), (lead["id"], "Lead", "tâche finie"))
             self.assertTrue(self.s.store.get(sid))                         # nothing deleted
         again, = self.agent(lead["id"], [("stop_session", {"id": child["id"]})])
-        self.assertIn("already ended", again["error"])
+        self.assertTrue(again["already_stopped"])                          # Loop 57: idempotent, nothing done
+        self.assertEqual(again["stopped"], [])
         self.s.resume(child["id"])                                         # brought back: the mark goes
         self.assertEqual(self.s.get(child["id"])["state"], "running")
         self.assertIsNone(self.s.get(child["id"])["stopped"])

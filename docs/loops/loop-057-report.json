@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "agent-manager-gd",
+  "loopId": "loop-057",
+  "summary": "Sessions' lifecycle without deletion, on am/agent-manager-gd-loops-55-59-autonomie-m-2 (not merged). engine/lifecycle.py: real last activity (seen busy, acted on, the agent's own hook event; neither « alive » nor a stop), filters, protections each named, access by a new client permission (off by default; « own »; « owner » for the owner's sessions too, never another client's), close = stop + History with the Brain key revoked, restore with a new key and optional start, idempotent; cleanup_plan is a dry run with id, hash and an exact phrase, valid ten minutes on the steady clock, by its maker only; cleanup_apply checks every session again and skips what changed; audit/lifecycle.jsonl. stop_session is idempotent (already_stopped). Owner API and app: History › Clean up (idle chart, filters, plan, « Close N sessions… »), Restore in History, Keep pin in the session menu, Lifecycle selector on the client card. Captured from the real app on a private display with a fictional workspace; not run through ChatGPT; no real session of the owner touched.",
+  "delivered": [
+    "engine/lifecycle.py (Lifecycle: observe/touch/last_activity, git_state via safegit, allowed/check_access/reaches, protections, view, select, close, restore, set_keep, plan, apply, audit).",
+    "engine/store.py: last_activity and keep columns. engine/sessions.py: lifecycle wired (describe observes busy, send touches), stop_by idempotent.",
+    "engine/mcp_clients.py: profile lifecycle off|own|owner, validated. engine/api.py: GET /lifecycle, POST /lifecycle/plan|apply, POST /sessions/<id>/keep|close|restore; client filters on GET /client/sessions, POST /client/sessions/<id>/close|restore, /client/cleanup/plan|apply, whoami.lifecycle.",
+    "engine/mcp_agents.py: list_sessions filters and lifecycle, close_session, restore_session, cleanup_plan, cleanup_apply (Drives: 24 tools). No delete tool.",
+    "app/scripts/main.gd: History › Clean up panel, Restore, Keep, client card Lifecycle selector; app/tools_showcase.gd scene loop57-cleanup and tools/showcase/age_sessions.py (showcase data folder only).",
+    "tests/python/test_loop57.py (14 tests); test_loop51 updated for the idempotent stop.",
+    "docs/MCP.md (tools, Lifecycle section, privilege table), SECURITY.md, CHANGELOG.md, E2E-VALIDATION.md (E2E-24..27), ARCHITECTURE.md, captures in docs/loops/loop-057/."
+  ],
+  "changedFiles": [
+    "engine/lifecycle.py", "engine/store.py", "engine/sessions.py", "engine/mcp_clients.py", "engine/api.py", "engine/mcp_agents.py",
+    "app/scripts/main.gd", "app/tools_showcase.gd", "tools/showcase/age_sessions.py", "tests/python/test_loop57.py", "tests/python/test_loop51.py",
+    "docs/MCP.md", "docs/E2E-VALIDATION.md", "docs/ARCHITECTURE.md", "SECURITY.md", "CHANGELOG.md",
+    "docs/loops/loop-057-mission.md", "docs/loops/loop-057-report.json", "docs/loops/loop-057/cleanup-plan.webp", "docs/loops/loop-057/cleanup-done.webp", "docs/loops/loop-057/client-lifecycle.webp"
+  ],
+  "decisions": [
+    "Owner sessions: the card's « closes its and yours » is the explicit authorisation; never another client's (assumed; a per-action approval queue can follow)",
+    "Services protected by name (tunnel, Second Brain, MCP Test Server, IPO, service) plus the owner's Keep pin (assumed)",
+    "last_activity = seen busy (written at most every 30 s), a message or a start, or the agent's hook event; a stop is not activity (assumed)",
+    "Plans in memory, ten minutes on the steady clock, at most 50 sessions; an engine restart forgets them (assumed)",
+    "stop_session on an ended session answers already_stopped instead of an error (owner's « stop idempotent », 2026-12-20)"
+  ],
+  "tests": [
+    {"command": "python3 -m unittest tests.python.test_loop57", "result": "passed", "notes": "14 tests: off by default, own/owner/other client, reader, close/restore idempotent with Brain key revoked and renewed, client stop idempotent, each protection, git dirty/unpushed/unmerged, plan dry run, wrong phrase, changed session skipped, applied twice, expiry, maker only, filter required, real last activity, MCP filters and no delete tool, owner API"},
+    {"command": "python3 -m unittest discover -s tests/python -t .  (snapshot of this commit, TMUX unset)", "result": "failed", "notes": "359 run: 357 OK, 1 skipped, 1 failure in test_loop51 test_removing_the_client_or_the_time_ends_the_loan (a loan of 1e-7 h measured on the wall clock that WSL steps back; pre-existing); it passed 3 times out of 3 alone"},
+    {"command": "godot --headless --path app --check-only --script res://scripts/main.gd and res://tools_showcase.gd", "result": "passed", "notes": "no parse error"},
+    {"command": "SHOW_OUT=docs/loops/loop-057 tools/showcase.sh loop57-cleanup", "result": "passed", "notes": "the real app on a private virtual display with a fictional workspace, its own engine, data and tmux socket: plan 4 to close / 4 left alone with reasons (service, Remote Control, keep), apply, client card; captures cleanup-plan, cleanup-done, client-lifecycle"},
+    {"command": "E2E-24..27 through ChatGPT", "result": "not_run", "notes": "after merge, engine restart and the owner's choice on ChatGPT's card"}
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "Owner review and confirmation of the assumed decisions; merge with push-main and the owner's OK; engine restart by the owner.",
+    "E2E-24..27 through ChatGPT; a real cleanup of the owner's own sessions only on their explicit request.",
+    "Wall-clock flakes in test_engine and test_loop51 (loan expiry).",
+    "Optional: per-action approval in the app for owner sessions closed by a client."
+  ],
+  "recommendedNextSteps": ["Loop 58: credentials by reference, configured vs verified, rotation."],
+  "reportedAt": "2026-12-20",
+  "submittedBy": "Claude Code session 5519f5b2"
+}
