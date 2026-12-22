@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "agent-manager-gd",
+  "loopId": "loop-062",
+  "summary": "Each session's activity, model, loop progress and MCP state shown only from data the app has, the unknown said plainly, alerts that never interrupt. On the branch, not merged; captured from the real app on a private display with synthetic sessions.",
+  "delivered": [
+    "explorer_model.gd: supervise (model, loop from the session's own words, MCP names with « health not reported »), alert (word + colour role), shape_of (a shape per state).",
+    "explorer_panel.gd: state marks with shapes, the standard second line, quiet left edge, tooltips in words, ◌ still mode, ellipsis.",
+    "docs/EXPLORER.md, README, CHANGELOG (60, 61, 62), E2E-VALIDATION (UI-60..62)."
+  ],
+  "changedFiles": [
+    "app/modules/explorer/explorer_panel.gd",
+    "docs/EXPLORER.md",
+    "README.md",
+    "CHANGELOG.md",
+    "docs/E2E-VALIDATION.md",
+    "docs/loops/loop-062-mission.md",
+    "docs/loops/loop-062-report.json",
+    "docs/loops/loop-062/"
+  ],
+  "decisions": [
+    "Loop progress read only from the session's name or last words, never inferred (assumed)",
+    "MCP health is not reported by the engine: said as such, no coloured dot (assumed)",
+    "« Working for over an hour » is a quiet note, not an alert to act on (assumed)"
+  ],
+  "tests": [
+    {
+      "command": "godot --headless --path app --script res://tools_setup_check.gd",
+      "result": "passed",
+      "notes": "unknowns said never guessed, loop read only when said (Loopback is not a loop), alerts are words and colours"
+    },
+    {
+      "command": "tools/showcase.sh loop62-supervise",
+      "result": "passed",
+      "notes": "standard density at 430 px: model, loop, MCP count, branch, quiet edges, focus ring from the keyboard"
+    },
+    {
+      "command": "UI-62 with real sessions",
+      "result": "not_run",
+      "notes": "after merge"
+    }
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "A reduced-motion setting for the whole app (the Explorer has its own ◌).",
+    "Real MCP health would need the engine to report it (a later loop, if wanted).",
+    "Owner review; merge through push-main with the owner's OK; the app restarted by the owner."
+  ],
+  "recommendedNextSteps": [
+    "Final gate 55–62 and the owner's review."
+  ],
+  "reportedAt": "2026-12-22",
+  "submittedBy": "Claude Code session 5519f5b2"
+}

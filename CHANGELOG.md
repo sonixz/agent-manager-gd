@@ -5,6 +5,18 @@ Newest first.
 
 ## Unreleased: alpha
 
+### Session Explorer: supervision, only what is known (Loop 62, on its branch)
+- Each session's activity as a colour and a shape; its model, its loop and its MCP servers when known, « — » when not
+  (MCP health: « not reported »). Alerts are a thin edge and a word, never a popup or a sound; ◌ stills the motion.
+
+### Session Explorer: search, filters, sort, favourites, archives (Loop 61, on its branch)
+- Search every word, filters with counts, four sorts, favourites (★ or F), closed sessions apart at the bottom with
+  Restore. Everything is remembered in the app's settings on this computer; nothing is written to the engine.
+
+### Session Explorer: a dense left panel by repository (Loop 60, on its branch)
+- Groups | Explorer above the list: the Explorer groups sessions by repository (folding), in standard, compact or
+  ultra-compact rows, drawn so fifty or five hundred cost the same. The left column can be resized (drag its edge).
+
 ### ⇄ Tunnels: MCP Tunnel Manager inside Agent Manager (Loop 59, on its branch)
 - A new page shows the tunnels MCP Tunnel Manager knows: health, port, what each serves, who runs it, where its key
   lives (by kind only), errors; the other tunnel-clients running here are shown, never adopted.
