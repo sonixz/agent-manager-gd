@@ -5,6 +5,15 @@ Newest first.
 
 ## Unreleased: alpha
 
+### New cloud machines go where Fly.io moves a closing region (2026-12-22)
+- Fly.io keeps six regions and closes eleven, Toronto among them: a volume asked in Toronto was refused with
+  « region yyz not found », so no Online machine could be made any more. New machines and their volumes now go
+  straight to the region Fly.io moves a closing one to (Toronto → Ashburn, `iad`); nothing to click. ☁ Cloud
+  shows the region really used, and the line under the sizes says why. Machines that exist keep their region.
+- The default region is Ashburn (`iad`). « Rebuild » keeps the region in use: it used to put Toronto back.
+- When Fly.io refuses a region this table does not know yet, the message says so and how to choose another.
+- Not done here: a region chooser in the interface, and moving the machines that are still in a closing region.
+
 ### Practical docs for driving Agent Manager from outside (Loop 54)
 - Two new How-to guides, with screenshots of the real app: « Let ChatGPT start a session with everything on » (what
   its sessions start with, `require`, what was asked, applied and verified) and « Let ChatGPT make a new project »

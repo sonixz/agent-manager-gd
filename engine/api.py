@@ -341,7 +341,7 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(200, {"stopped": sessions.sandboxes.stop_all()})
                 if parts == ["sandboxes", "prepare"] and method == "POST":
                     b = self._body()
-                    return self._reply(200, sessions.sandboxes.prepare_async(str(b.get("org", "")), str(b.get("region", "yyz"))))
+                    return self._reply(200, sessions.sandboxes.prepare_async(str(b.get("org", "")), str(b.get("region", ""))))
                 if len(parts) == 3 and parts[:2] == ["sandboxes", "orphans"] and method == "GET":
                     return self._reply(200, {"machines": sessions.sandboxes.orphan_contents(parts[2])})
                 if parts == ["sandboxes", "orphans", "destroy"] and method == "POST":
