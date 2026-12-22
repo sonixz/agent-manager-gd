@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "agent-manager-gd",
+  "loopId": "loop-060",
+  "summary": "A second view of the sessions in the left column (Groups | Explorer, groups kept as they are): sessions grouped by repository and folding, three densities, a resizable column, drawn so that 50 or 500 sessions cost the same, with the cards' identity. On the branch, not merged; captured from the real app on a private display with synthetic sessions.",
+  "delivered": [
+    "app/modules/explorer/explorer_model.gd: repo_of, rows, layout, synthetic (pure, headless-checked).",
+    "app/modules/explorer/explorer_panel.gd: toolbar, drawn list (only visible rows, binary-search hit test), group fold, densities 40/24/18 px, keyboard, tooltips.",
+    "main.gd: Groups | Explorer switch (remembered, Groups by default), the Explorer fed with the sessions it already has, a resize handle (220–560 px, 45 % max, double click / Enter resets, keyboard, saved on release).",
+    "Design spec by Claude Fable 5.2 in a sub-agent of this session (no new session, no profile change)."
+  ],
+  "changedFiles": [
+    "app/modules/explorer/explorer_model.gd",
+    "app/modules/explorer/explorer_panel.gd",
+    "app/scripts/main.gd",
+    "app/tools_setup_check.gd",
+    "app/tools_showcase.gd",
+    "docs/loops/loop-060-mission.md",
+    "docs/loops/loop-060-report.json",
+    "docs/loops/loop-060/"
+  ],
+  "decisions": [
+    "Explorer is opt-in (Groups stays the default) until the owner chooses (assumed)",
+    "Group = connected repository, else the folder, worktrees with their repository (assumed)",
+    "No engine change: the Explorer reads the sessions the app already has (assumed, as asked: reuse the backend)"
+  ],
+  "tests": [
+    {
+      "command": "godot --headless --path app --script res://tools_setup_check.gd",
+      "result": "passed",
+      "notes": "210 passed, 0 failed; explorer cases on 50 synthetic sessions: every session once, grouping, worktree grouping, folding keeps counts, attention first, 500 sessions laid out under 150 ms"
+    },
+    {
+      "command": "godot --headless --check-only (main.gd, tools_showcase.gd, explorer_panel.gd, explorer_model.gd)",
+      "result": "passed",
+      "notes": "no parse error"
+    },
+    {
+      "command": "tools/showcase.sh loop60-explorer",
+      "result": "passed",
+      "notes": "real app on a private display, 50 synthetic sessions: standard, compact, ultra, wide with folded repositories, narrow (about 290 px floor from the existing queue card)"
+    },
+    {
+      "command": "tools/showcase.sh hero (regression, Groups by default)",
+      "result": "passed",
+      "notes": "the Groups list and the terminal as before; only the Groups | Explorer switch and the handle's line are new"
+    },
+    {
+      "command": "python3 -m unittest discover (tests/python)",
+      "result": "not_run",
+      "notes": "no engine or Python change in this loop; run at the final gate 55–62"
+    },
+    {
+      "command": "UI-60 with the owner's real sessions",
+      "result": "not_run",
+      "notes": "after merge and the app restarted by the owner"
+    }
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "The narrowest width is held at about 290 px by the existing « They wait for you » card; making that card shrink is a change to the existing sidebar, left for the owner's say.",
+    "Screen reader: the list is one drawn node; the focused row's words go to accessibility_name where Godot has it; not verified with a screen reader.",
+    "Owner review; merge through push-main with the owner's OK; the app restarted by the owner."
+  ],
+  "recommendedNextSteps": [
+    "Loop 61: organise"
+  ],
+  "reportedAt": "2026-12-22",
+  "submittedBy": "Claude Code session 5519f5b2"
+}

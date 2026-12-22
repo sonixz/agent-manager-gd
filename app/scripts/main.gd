@@ -21,6 +21,8 @@ const KeyWidgets := preload("res://scripts/key_widgets.gd")
 const McpView := preload("res://scripts/mcp_view.gd")
 const TunnelsService := preload("res://modules/tunnels/tunnels_service.gd")   # Loop 59: a module of its own
 const TunnelsPanel := preload("res://modules/tunnels/tunnels_panel.gd")
+const ExplorerModel := preload("res://modules/explorer/explorer_model.gd")   # Loops 60–62: the Session Explorer
+const ExplorerPanel := preload("res://modules/explorer/explorer_panel.gd")
 const McpWidgets := preload("res://scripts/mcp_widgets.gd")
 const ClientWidgets := preload("res://scripts/client_widgets.gd")
 const ACT_KEYS := ["working", "approval", "waiting", "done", "idle", "exited", "missing"]
@@ -35,6 +37,14 @@ var selected := ""
 var view := "focus"
 var density := "line"         # the session list: "line" (one session per line) or "tile" (tiles that say more)
 var list_item := -1           # its check mark in the ◐ menu
+var side_panel: PanelContainer  # Loop 60: the left column, its width the owner's (dragged, remembered)
+var side_mode := "groups"       # Loop 60: "groups" (the list as before) or "explorer" (by repository, dense)
+var list_scroll: ScrollContainer
+var explorer = null
+var explorer_mode_btns := {}
+var explorer_archived: Array = []
+var explorer_archived_at := -1e9
+var explorer_fake: Array = []   # the prototype and the captures: synthetic sessions instead of the engine's (never saved)
 var grid_ids: Array = []      # sessions shown in the grid, selected first
 var last_activity := {}
 var dismissed := {}         # session id -> the request (its « since ») you closed with ✕: off the queue, still on its card
@@ -298,6 +308,9 @@ func _ready() -> void:
 	font = TermFont.make()
 	_build()
 	_build_orch_panel()
+	explorer.set_prefs(cfg.get_value("ui", "explorer", {}))
+	_set_side_width(float(cfg.get_value("ui", "side_width", 312)), false)
+	set_side_mode(str(cfg.get_value("ui", "side_mode", OS.get_environment("AGMGD_SIDE") if OS.get_environment("AGMGD_SIDE") != "" else "groups")), false)
 	engine = EngineClient.new()
 	add_child(engine)
 	status_label.text = "Starting the engine…"
@@ -479,6 +492,7 @@ func _build() -> void:
 	var side := PanelContainer.new()
 	side.name = "Side"
 	side.custom_minimum_size = Vector2(312, 0)
+	side_panel = side
 	root.add_child(side)
 	side_box = VBoxContainer.new()
 	side_box.add_theme_constant_override("separation", 10)
@@ -512,10 +526,38 @@ func _build() -> void:
 	queue_box = VBoxContainer.new()
 	queue_box.add_theme_constant_override("separation", 6)
 	side_box.add_child(queue_box)
+	# Loop 60: two ways to see the sessions, the owner's choice, remembered: the groups as before, or the Explorer
+	var modes := HBoxContainer.new()
+	modes.add_theme_constant_override("separation", 4)
+	side_box.add_child(modes)
+	for m in [["groups", "Groups", "Your groups, as you arranged them (drag to reorder)"],
+			["explorer", "Explorer", "By repository, dense: search, filters, sort, favourites, archives apart"]]:
+		var mb := Button.new()
+		mb.text = m[1]
+		mb.toggle_mode = true
+		mb.tooltip_text = m[2]
+		mb.size_flags_horizontal = SIZE_EXPAND_FILL
+		mb.add_theme_font_size_override("font_size", 12)
+		mb.pressed.connect(set_side_mode.bind(m[0]))
+		modes.add_child(mb)
+		explorer_mode_btns[m[0]] = mb
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	side_box.add_child(scroll)
+	list_scroll = scroll
+	explorer = ExplorerPanel.new()
+	explorer.visible = false
+	side_box.add_child(explorer)
+	explorer.picked.connect(select)
+	explorer.restore.connect(func(id: String) -> void: _restore(id))
+	explorer.menu.connect(func(sid: String, at: Vector2) -> void:
+		menu_target = sid
+		row_menu.popup(Rect2i(Vector2i(at), Vector2i.ZERO)))
+	explorer.prefs_changed.connect(func(p: Dictionary) -> void:
+		if bool(p.get("archives_open", false)):
+			_explorer_archives()
+		_save("explorer", p))
 	list_box = VBoxContainer.new()
 	list_box.size_flags_horizontal = SIZE_EXPAND_FILL
 	list_box.add_theme_constant_override("separation", 6)
@@ -558,6 +600,7 @@ func _build() -> void:
 	main.name = "MainCol"
 	main.size_flags_horizontal = SIZE_EXPAND_FILL
 	main.add_theme_constant_override("separation", 0)
+	root.add_child(_side_handle())
 	root.add_child(main)
 	var header := PanelContainer.new()
 	header.name = "Header"
@@ -724,6 +767,97 @@ func set_theme_name(name: String) -> void:
 	tree_sig = ""
 	await refresh()
 	_layout_view()
+
+
+## Loop 60: the left column shows the groups (as before) or the Session Explorer. Remembered; nothing else changes.
+func set_side_mode(m: String, save := true) -> void:
+	side_mode = m if m in ["groups", "explorer"] else "groups"
+	for k in explorer_mode_btns:
+		explorer_mode_btns[k].button_pressed = k == side_mode
+	list_scroll.visible = side_mode == "groups"
+	explorer.visible = side_mode == "explorer"
+	if save:
+		_save("side_mode", side_mode)
+	if side_mode == "explorer":
+		_feed_explorer()
+		if bool(explorer.prefs.get("archives_open", false)):
+			_explorer_archives()
+
+
+func _feed_explorer() -> void:
+	if explorer != null and explorer.visible:
+		explorer.set_data(sessions if explorer_fake.is_empty() else explorer_fake, explorer_archived, selected)
+
+
+## The closed sessions for the Explorer's archives: read from History when the section is open, at most every 30 s.
+func _explorer_archives(force := false) -> void:
+	if not force and Time.get_ticks_msec() / 1000.0 - explorer_archived_at < 30.0:
+		return
+	explorer_archived_at = Time.get_ticks_msec() / 1000.0
+	var r := await engine.call_api("GET", "/history")
+	if not r.has("error"):
+		explorer_archived = (r.get("sessions", []) as Array).filter(func(x): return x is Dictionary and bool(x.get("archived", false))).map(func(x: Dictionary) -> Dictionary:
+			var y := x.duplicate()
+			y.erase("conversations")   # the archives list needs names, repositories and dates, not every conversation
+			y.erase("summaries")
+			return y)
+		_feed_explorer()
+
+
+## Loop 60: the left column is as wide as the owner drags it (220 to 560, 45 % of the window at most), a double
+## click or Enter on the handle brings back 312; ← → move it by 8 (Shift: 32). Saved when the drag ends.
+func _set_side_width(w: float, save := true) -> void:
+	var most := minf(560.0, maxf(220.0, get_viewport_rect().size.x * 0.45)) if is_inside_tree() else 560.0
+	var v := clampf(w, 220.0, most)
+	side_panel.custom_minimum_size.x = v
+	explorer.prefs["width"] = int(v)
+	if save:
+		_save("side_width", v)
+
+
+func _side_handle() -> Control:
+	var h := Control.new()
+	h.name = "SideHandle"
+	h.custom_minimum_size = Vector2(6, 0)
+	h.mouse_default_cursor_shape = Control.CURSOR_HSIZE
+	h.focus_mode = Control.FOCUS_ALL
+	h.tooltip_text = "Drag to widen or narrow the sessions' column · double click: back to its usual width"
+	var state := {"drag": false, "hover": false}
+	h.draw.connect(func() -> void:
+		var col := AmTheme.col("MINT") if state["drag"] else (AmTheme.col("FOREST_LIGHT") if state["hover"] or h.has_focus() else AmTheme.col("BORDER"))
+		var bw := 2.0 if state["drag"] or state["hover"] or h.has_focus() else 1.0
+		h.draw_rect(Rect2(h.size.x * 0.5 - bw * 0.5, 0, bw, h.size.y), col))
+	h.mouse_entered.connect(func() -> void:
+		state["hover"] = true
+		h.queue_redraw())
+	h.mouse_exited.connect(func() -> void:
+		state["hover"] = false
+		h.queue_redraw())
+	h.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.double_click:
+				_set_side_width(312.0)
+			elif e.pressed:
+				state["drag"] = true
+			else:
+				if state["drag"]:
+					_set_side_width(side_panel.custom_minimum_size.x)   # saved when the drag ends, not at every move
+				state["drag"] = false
+			h.queue_redraw()
+		elif e is InputEventMouseMotion and state["drag"]:
+			_set_side_width(side_panel.custom_minimum_size.x + e.relative.x, false)
+		elif e is InputEventKey and e.pressed:
+			var step := 32.0 if e.shift_pressed else 8.0
+			if e.keycode == KEY_LEFT:
+				_set_side_width(side_panel.custom_minimum_size.x - step)
+			elif e.keycode == KEY_RIGHT:
+				_set_side_width(side_panel.custom_minimum_size.x + step)
+			elif e.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+				_set_side_width(312.0)
+			else:
+				return
+			h.accept_event())
+	return h
 
 
 ## The session list: one session per line ("line"), or tiles that say more ("tile"). Remembered.
@@ -1800,6 +1934,7 @@ func _session(id: String) -> Dictionary:
 ## them, and a refresh redraws the rows whose session changed. Everything is rebuilt only when the rows themselves
 ## change (a session added, removed, moved, a group folded).
 func _render_list() -> void:
+	_feed_explorer()   # Loop 60: the Explorer draws the same sessions (only when it is shown)
 	var asking := func(x): return str(x.get("activity", "")) in ["approval", "waiting", "awaiting_trust"]
 	var qs := JSON.stringify(sessions.filter(asking)) + JSON.stringify(dismissed) + AmTheme.current + density
 	if qs != queue_sig:

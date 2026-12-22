@@ -15,6 +15,7 @@ const Sec := preload("res://scripts/secret_view.gd")
 const SecW := preload("res://scripts/secret_widgets.gd")
 const Mcp := preload("res://scripts/mcp_view.gd")
 const Tun := preload("res://modules/tunnels/tunnels_service.gd")
+const Ex := preload("res://modules/explorer/explorer_model.gd")
 
 var failed := 0
 var passed := 0
@@ -462,6 +463,69 @@ func _repo_cases() -> void:
 ## The Sandboxes page's inventory (scripts/sandbox_view.gd): states, order, a sandbox's life as a bar, the tiles.
 ## Loops 49a and 49b: the owner's MCP servers, in words.
 func _mcp_cases() -> void:
+	# Session Explorer (Loops 60–62), on fifty synthetic sessions
+	var now := 1_800_000_000.0
+	var syn := Ex.synthetic(50, now)
+	var base := Ex.clean_prefs({})
+	var rs := Ex.rows(syn, [], base, now)
+	var sess := rs.filter(func(r): return r["kind"] == "session")
+	var grs := rs.filter(func(r): return r["kind"] == "group")
+	check("explorer: 50 sessions, every one shown once, grouped by repository", sess.size() == 50 and grs.size() >= 6
+		and grs.map(func(g): return g["count"]).reduce(func(a, b): return a + b, 0) == 50)
+	check("explorer: groups that need you come first", grs[0]["attention"] > 0)
+	check("explorer: a worktree goes with its repository; no repo, its folder", Ex.repo_of({"cwd": "/c/x/agent-manager-gd-worktrees/agent-manager-gd-loop-60"}) == "agent-manager-gd"
+		and Ex.repo_of({"cwd": "/home/me/tmp/"}) == "tmp" and Ex.repo_of({"repo_name": "orbit-api", "cwd": "/x"}) == "orbit-api" and Ex.repo_of({}) == Ex.NO_REPO)
+	var folded := base.duplicate(true)
+	folded["folded"] = {str(grs[0]["group"]): true}
+	var rf := Ex.rows(syn, [], folded, now)
+	check("explorer: a folded group keeps its count, hides its rows", rf.filter(func(r): return r["kind"] == "session").size() == 50 - int(grs[0]["count"])
+		and rf[0]["folded"] and rf[0]["count"] == grs[0]["count"])
+	var q := base.duplicate(true)
+	q["query"] = "loop 61"
+	check("explorer: search, every word, case ignored", Ex.rows(syn, [], q, now).filter(func(r): return r["kind"] == "session").all(func(r): return Ex.matches(r["s"], PackedStringArray(["loop", "61"])))
+		and Ex.rows(syn, [], q, now).filter(func(r): return r["kind"] == "session").size() >= 1)
+	q["query"] = "zzz-nothing"
+	check("explorer: nothing found says so", Ex.rows(syn, [], q, now)[0]["kind"] == "empty")
+	var fav := base.duplicate(true)
+	fav["favorites"] = {"syn007": true, "syn030": true}
+	fav["filter"] = "favorites"
+	var rfav := Ex.rows(syn, [], fav, now).filter(func(r): return r["kind"] == "session")
+	check("explorer: favourites filter, starred", rfav.size() == 2 and rfav.all(func(r): return r["favorite"]))
+	fav["filter"] = "all"
+	var first_in := {}
+	for r in Ex.rows(syn, [], fav, now):
+		if r["kind"] == "session" and not first_in.has(r["group"]):
+			first_in[r["group"]] = str(r["s"]["id"])
+	check("explorer: a favourite leads its group", first_in.values().has("syn007") and first_in.values().has("syn030"))
+	var att := base.duplicate(true)
+	att["filter"] = "attention"
+	check("explorer: « needs you » keeps only those", Ex.rows(syn, [], att, now).filter(func(r): return r["kind"] == "session").all(func(r): return Ex.activity(r["s"]) in ["approval", "waiting", "awaiting_trust", "missing"]))
+	var byname := base.duplicate(true)
+	byname["sort"] = "name"
+	var names: Array = Ex.rows(syn, [], byname, now).filter(func(r): return r["kind"] == "session" and r["group"] == "orbit-api").map(func(r): return str(r["s"]["name"]).to_lower())
+	var sorted_names := names.duplicate()
+	sorted_names.sort()
+	check("explorer: sort by name", names == sorted_names and names.size() > 1)
+	var arch := [{"id": "old1", "name": "Old release", "tool": "claude", "archived_at": now - 9e5}]
+	var ra := Ex.rows(syn, arch, base, now)
+	check("explorer: archives apart, closed until opened", ra[-1]["kind"] == "archives" and ra[-1]["count"] == 1 and not ra.any(func(r): return r["kind"] == "archived"))
+	var open_a := base.duplicate(true)
+	open_a["archives_open"] = true
+	check("explorer: archives opened, below the live ones", Ex.rows(syn, arch, open_a, now)[-1]["kind"] == "archived")
+	check("explorer: prefs saved wrong fall back, nothing lost", Ex.clean_prefs({"density": "huge", "sort": 3, "width": 9000, "favorites": {"a": true}})["density"] == "compact"
+		and Ex.clean_prefs({"width": 9000})["width"] == 560 and Ex.clean_prefs({"favorites": {"a": true}})["favorites"].has("a") and Ex.clean_prefs("junk")["sort"] == "attention")
+	check("explorer: unknowns said, never guessed", Ex.supervise({"tool": "claude"})["model"] == Ex.UNKNOWN and not Ex.supervise({"tool": "claude"})["loop_known"]
+		and Ex.supervise({"tool": "claude", "mcps": ["loop0"]})["mcp"].contains("health not reported") and Ex.supervise({"tool": "shell"})["model"] == "not an agent")
+	check("explorer: a loop read only when said", Ex.loop_of({"name": "Loops 55–59 · autonomie"}) == "55–59" and Ex.loop_of({"message": "loop-060 done"}) == "60"
+		and Ex.loop_of({"name": "Loopback test"}) == "")
+	check("explorer: alerts are words and colours, not popups", Ex.alert({"activity": "approval"}, now) == ["waits for your OK", "WARM"]
+		and Ex.alert({"activity": "working", "since": now - 7200}, now)[1] == "INFO" and Ex.alert({"activity": "idle"}, now).is_empty())
+	var big := Ex.synthetic(500, now)
+	var t0 := Time.get_ticks_usec()
+	var rb := Ex.rows(big, [], base, now)
+	var lay := Ex.layout(rb, "ultra")
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0
+	check("explorer: 500 sessions laid out in %.0f ms (under 150)" % ms, ms < 150.0 and lay.size() == rb.size())
 	check("tunnels: health in a word and a colour", Tun.health({"verdict": "healthy"}) == ["healthy", "MINT"]
 		and Tun.health({"verdict": "stopped", "live": false, "instances": 0})[1] == "FAINT"
 		and Tun.health({"verdict": "mcp_down"})[1] == "WARN" and Tun.health({"verdict": "crashed"})[1] == "ERROR")

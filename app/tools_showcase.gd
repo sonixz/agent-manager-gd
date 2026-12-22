@@ -2573,6 +2573,61 @@ for i in range(600):
 			await wait(0.6)
 			_plain_paths()
 			await shot("client-lifecycle")
+		"loop60-explorer", "loop61-organise", "loop62-supervise":   # Loops 60–62: fifty synthetic sessions, no engine data
+			var l60_now := Time.get_unix_time_from_system()
+			main.explorer_fake = main.ExplorerModel.synthetic(50, l60_now)
+			main.explorer_archived = [{"id": "old1", "name": "Release 0.8 notes", "tool": "claude", "cwd": "/home/me/code/docs-site", "archived": 1},
+				{"id": "old2", "name": "Spike: websockets", "tool": "codex", "cwd": "/home/me/code/orbit-api", "archived": 1}]
+			main.explorer_archived_at = Time.get_ticks_msec() / 1000.0 + 1e6   # the fake archives stay
+			main.set_side_mode("explorer", false)
+			main.selected = "syn004"
+			var l60_p: Dictionary = main.ExplorerModel.clean_prefs({})
+			if OS.get_environment("SHOW_STEP") == "loop60-explorer":
+				for l60_d in ["standard", "compact", "ultra"]:
+					l60_p["density"] = l60_d
+					main.explorer.set_prefs(l60_p)
+					main._feed_explorer()
+					await wait(0.8)
+					await shot("explorer-" + l60_d)
+				l60_p["density"] = "compact"
+				l60_p["folded"] = {"pixel-forge": true, "notes-brain": true}
+				main.explorer.set_prefs(l60_p)
+				main._set_side_width(470.0, false)
+				main._feed_explorer()
+				await wait(0.8)
+				await shot("explorer-wide-folded")
+				main._set_side_width(236.0, false)
+				await wait(0.8)
+				await shot("explorer-narrow")
+				main._set_side_width(312.0, false)
+			elif OS.get_environment("SHOW_STEP") == "loop61-organise":
+				l60_p["density"] = "compact"
+				l60_p["query"] = "loop"
+				l60_p["favorites"] = {"syn004": true, "syn011": true, "syn030": true}
+				l60_p["archives_open"] = true
+				main.explorer.set_prefs(l60_p)
+				main._feed_explorer()
+				await wait(0.8)
+				await shot("explorer-search-archives")
+				l60_p["query"] = ""
+				l60_p["filter"] = "attention"
+				l60_p["sort"] = "recent"
+				main.explorer.set_prefs(l60_p)
+				main._feed_explorer()
+				await wait(0.8)
+				await shot("explorer-needs-you")
+			else:
+				l60_p["density"] = "standard"
+				l60_p["favorites"] = {"syn004": true}
+				main.explorer.set_prefs(l60_p)
+				main._set_side_width(430.0, false)
+				main._feed_explorer()
+				await wait(0.8)
+				main.explorer.canvas.grab_focus()
+				main.explorer.canvas.move(3)
+				await wait(0.4)
+				await shot("explorer-supervision")
+			report.append(OS.get_environment("SHOW_STEP") + " explorer on 50 synthetic sessions")
 		"loop59-tunnels":  # Loop 59: the Tunnels panel on a stand-in of MCP Tunnel Manager (fictional tunnels, nothing started)
 			var l59_root := ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
 			var l59_fake := l59_root.path_join("tools/showcase/fake_tunnel_manager.py")
