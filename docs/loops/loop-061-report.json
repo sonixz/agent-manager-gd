@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "loop0.report/1",
+  "projectId": "agent-manager-gd",
+  "loopId": "loop-061",
+  "summary": "Organise many sessions without losing anything: search every word, filters with counts, four sorts, favourites, closed sessions apart and restorable, everything remembered locally and nothing written to the engine. On the branch, not merged; captured from the real app on a private display with synthetic sessions.",
+  "delivered": [
+    "explorer_model.gd: matches, keep, sort keys, favourites first, archives section, result_line « n of N », clean_prefs (a value saved wrong falls back).",
+    "explorer_panel.gd: search (/ and Esc), filter chips with counts (wrapping), sort, favourite star and F, archives toggle, Restore on an archived row.",
+    "main.gd: prefs saved in the app's settings file (ui/explorer); closed sessions read from History when the archives are open, at most every 30 s."
+  ],
+  "changedFiles": [
+    "docs/loops/loop-061-mission.md",
+    "docs/loops/loop-061-report.json",
+    "docs/loops/loop-061/"
+  ],
+  "decisions": [
+    "Favourites lead their repository rather than forming a separate group (departure from the design spec, assumed)",
+    "Prefs live in the app's settings file only, never in the engine (assumed: non-destructive)"
+  ],
+  "tests": [
+    {
+      "command": "godot --headless --path app --script res://tools_setup_check.gd",
+      "result": "passed",
+      "notes": "search every word, nothing found said, favourites filter and lead, needs-you filter, sort by name, archives closed then opened below, prefs saved wrong fall back without losing favourites"
+    },
+    {
+      "command": "tools/showcase.sh loop61-organise",
+      "result": "passed",
+      "notes": "search « loop » with 19 of 50, favourites, archives; needs-you filter sorted by most recent"
+    },
+    {
+      "command": "UI-61 with real sessions and an app restart",
+      "result": "not_run",
+      "notes": "after merge"
+    }
+  ],
+  "blockers": [],
+  "remainingWork": [
+    "The code of Loops 60–62 is one module written in one pass; this commit carries Loop 61's proof (mission, report, captures). Its code is in Loop 60's commit.",
+    "Owner review; merge through push-main with the owner's OK; the app restarted by the owner."
+  ],
+  "recommendedNextSteps": [
+    "Loop 62: supervision"
+  ],
+  "reportedAt": "2026-12-22",
+  "submittedBy": "Claude Code session 5519f5b2"
+}
