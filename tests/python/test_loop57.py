@@ -194,6 +194,22 @@ class Cleanup(LifecycleBase):
             self.assertTrue(self.s.store.get(sid))                                       # never deleted
         self.assertEqual(self.s.get(kept)["state"], "running")
 
+    def test_a_session_used_after_the_plan_is_skipped_even_when_the_wall_clock_went_back(self):
+        """Gate 55–62: seen in a full run, the wall clock (WSL) stepped back, so B's « used now » was older than its
+        creation and the plan still closed it. A use is counted, and its time never goes back."""
+        from unittest import mock
+        from engine import lifecycle as lc
+        self.allow("own")
+        a, b = self.mine("A"), self.mine("B")
+        (plan,) = self.client(self.c["id"], [("cleanup_plan", {"idle_more_than_h": 0, "mine": True})])
+        before = self.s.store.get(b)["last_activity"]
+        with mock.patch.object(lc, "_now_wall", return_value=1000.0):                      # far in the past
+            self.s.lifecycle.touch(b)
+        self.assertGreater(self.s.store.get(b)["last_activity"], max(before, self.s.store.get(b)["created"]))
+        (done,) = self.client(self.c["id"], [("cleanup_apply", {"plan_id": plan["plan_id"], "hash": plan["hash"], "confirm": plan["confirm"]})])
+        self.assertEqual([x["id"] for x in done["closed"]], [a])
+        self.assertEqual([x["id"] for x in done["skipped"]], [b])
+
     def test_a_plan_expires_and_is_only_its_makers(self):
         self.allow("owner")
         self.mine("A")

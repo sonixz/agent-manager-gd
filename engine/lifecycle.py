@@ -53,6 +53,9 @@ class Lifecycle:
         self._plans: dict[str, dict] = {}
         self._git_cache: dict[str, tuple[float, dict]] = {}
         self._seen_busy: dict[str, float] = {}
+        # Gate 55–62: each time a session is acted on or seen busy, its count goes up. A plan's fingerprint holds it,
+        # so a session used after the plan is skipped even when WSL's wall clock went back (its time then did not move).
+        self._acts: dict[str, int] = {}
         self.audit_path = os.path.join(sessions.home, "audit", "lifecycle.jsonl")
 
     # ------------------------------------------------------------------ audit
@@ -87,14 +90,22 @@ class Lifecycle:
             return
         self._seen_busy[rec["id"]] = now
         try:
-            self.s.store.update(rec["id"], last_activity=_now_wall())
+            self._mark(rec["id"])
         except Exception:
             pass
 
     def touch(self, sid: str) -> None:
         """Something was done to it (a message sent, started, resumed): that is activity too."""
         self._seen_busy.pop(sid, None)
-        self.s.store.update(sid, last_activity=_now_wall())
+        self._mark(sid)
+
+    def _mark(self, sid: str) -> None:
+        """Activity now: counted, and its time written never earlier than the one already there or its creation
+        (the wall clock steps back on WSL; a later act must never look older)."""
+        self._acts[sid] = self._acts.get(sid, 0) + 1
+        rec = self.s.store.get(sid) or {}
+        floor = max(float(rec.get("last_activity") or 0), float(rec.get("created") or 0))
+        self.s.store.update(sid, last_activity=max(_now_wall(), floor + 0.001))
 
     def last_activity(self, d: dict) -> tuple[float, str]:
         """The latest of: seen busy or acted on (recorded), the agent's own last event (its hook file), its creation.
@@ -351,9 +362,9 @@ class Lifecycle:
         return {"id": sid, "keep": bool(on)}
 
     # ------------------------------------------------------------------ cleanup: plan, then apply
-    @staticmethod
-    def _fingerprint(d: dict, v: dict) -> str:
-        key = [d["id"], d.get("state"), d.get("activity"), round(float(v["last_activity"]), 0), bool(d.get("remote_control")),
+
+    def _fingerprint(self, d: dict, v: dict) -> str:
+        key = [d["id"], d.get("state"), d.get("activity"), round(float(v["last_activity"]), 0), self._acts.get(d["id"], 0), bool(d.get("remote_control")),
                bool(d.get("keep")), [p["reason"] for p in v["protected"]]]
         return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:16]
 

@@ -13,10 +13,27 @@
     "docs/MCP.md (tools, Lifecycle section, privilege table), SECURITY.md, CHANGELOG.md, E2E-VALIDATION.md (E2E-24..27), ARCHITECTURE.md, captures in docs/loops/loop-057/."
   ],
   "changedFiles": [
-    "engine/lifecycle.py", "engine/store.py", "engine/sessions.py", "engine/mcp_clients.py", "engine/api.py", "engine/mcp_agents.py",
-    "app/scripts/main.gd", "app/tools_showcase.gd", "tools/showcase/age_sessions.py", "tests/python/test_loop57.py", "tests/python/test_loop51.py",
-    "docs/MCP.md", "docs/E2E-VALIDATION.md", "docs/ARCHITECTURE.md", "SECURITY.md", "CHANGELOG.md",
-    "docs/loops/loop-057-mission.md", "docs/loops/loop-057-report.json", "docs/loops/loop-057/cleanup-plan.webp", "docs/loops/loop-057/cleanup-done.webp", "docs/loops/loop-057/client-lifecycle.webp"
+    "engine/lifecycle.py",
+    "engine/store.py",
+    "engine/sessions.py",
+    "engine/mcp_clients.py",
+    "engine/api.py",
+    "engine/mcp_agents.py",
+    "app/scripts/main.gd",
+    "app/tools_showcase.gd",
+    "tools/showcase/age_sessions.py",
+    "tests/python/test_loop57.py",
+    "tests/python/test_loop51.py",
+    "docs/MCP.md",
+    "docs/E2E-VALIDATION.md",
+    "docs/ARCHITECTURE.md",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "docs/loops/loop-057-mission.md",
+    "docs/loops/loop-057-report.json",
+    "docs/loops/loop-057/cleanup-plan.webp",
+    "docs/loops/loop-057/cleanup-done.webp",
+    "docs/loops/loop-057/client-lifecycle.webp"
   ],
   "decisions": [
     "Owner sessions: the card's « closes its and yours » is the explicit authorisation; never another client's (assumed; a per-action approval queue can follow)",
@@ -26,20 +43,43 @@
     "stop_session on an ended session answers already_stopped instead of an error (owner's « stop idempotent », 2026-12-20)"
   ],
   "tests": [
-    {"command": "python3 -m unittest tests.python.test_loop57", "result": "passed", "notes": "14 tests: off by default, own/owner/other client, reader, close/restore idempotent with Brain key revoked and renewed, client stop idempotent, each protection, git dirty/unpushed/unmerged, plan dry run, wrong phrase, changed session skipped, applied twice, expiry, maker only, filter required, real last activity, MCP filters and no delete tool, owner API"},
-    {"command": "python3 -m unittest discover -s tests/python -t .  (snapshot of this commit, TMUX unset)", "result": "failed", "notes": "359 run: 357 OK, 1 skipped, 1 failure in test_loop51 test_removing_the_client_or_the_time_ends_the_loan (a loan of 1e-7 h measured on the wall clock that WSL steps back; pre-existing); it passed 3 times out of 3 alone"},
-    {"command": "godot --headless --path app --check-only --script res://scripts/main.gd and res://tools_showcase.gd", "result": "passed", "notes": "no parse error"},
-    {"command": "SHOW_OUT=docs/loops/loop-057 tools/showcase.sh loop57-cleanup", "result": "passed", "notes": "the real app on a private virtual display with a fictional workspace, its own engine, data and tmux socket: plan 4 to close / 4 left alone with reasons (service, Remote Control, keep), apply, client card; captures cleanup-plan, cleanup-done, client-lifecycle"},
-    {"command": "E2E-24..27 through ChatGPT", "result": "not_run", "notes": "after merge, engine restart and the owner's choice on ChatGPT's card"}
+    {
+      "command": "python3 -m unittest tests.python.test_loop57",
+      "result": "passed",
+      "notes": "14 tests: off by default, own/owner/other client, reader, close/restore idempotent with Brain key revoked and renewed, client stop idempotent, each protection, git dirty/unpushed/unmerged, plan dry run, wrong phrase, changed session skipped, applied twice, expiry, maker only, filter required, real last activity, MCP filters and no delete tool, owner API"
+    },
+    {
+      "command": "python3 -m unittest discover -s tests/python -t .  (snapshot of this commit, TMUX unset)",
+      "result": "failed",
+      "notes": "359 run: 357 OK, 1 skipped, 1 failure in test_loop51 test_removing_the_client_or_the_time_ends_the_loan (a loan of 1e-7 h measured on the wall clock that WSL steps back; pre-existing); it passed 3 times out of 3 alone"
+    },
+    {
+      "command": "godot --headless --path app --check-only --script res://scripts/main.gd and res://tools_showcase.gd",
+      "result": "passed",
+      "notes": "no parse error"
+    },
+    {
+      "command": "SHOW_OUT=docs/loops/loop-057 tools/showcase.sh loop57-cleanup",
+      "result": "passed",
+      "notes": "the real app on a private virtual display with a fictional workspace, its own engine, data and tmux socket: plan 4 to close / 4 left alone with reasons (service, Remote Control, keep), apply, client card; captures cleanup-plan, cleanup-done, client-lifecycle"
+    },
+    {
+      "command": "E2E-24..27 through ChatGPT",
+      "result": "not_run",
+      "notes": "after merge, engine restart and the owner's choice on ChatGPT's card"
+    }
   ],
   "blockers": [],
   "remainingWork": [
+    "Fixed at the gate 55–62 (2026-12-22): a session used after a plan could still be closed when WSL's wall clock stepped back (its activity time did not move). Each act is now counted in the plan's fingerprint and the activity time never goes back; regression test test_a_session_used_after_the_plan_is_skipped_even_when_the_wall_clock_went_back (fails on the old code, passes now).",
     "Owner review and confirmation of the assumed decisions; merge with push-main and the owner's OK; engine restart by the owner.",
     "E2E-24..27 through ChatGPT; a real cleanup of the owner's own sessions only on their explicit request.",
     "Wall-clock flakes in test_engine and test_loop51 (loan expiry).",
     "Optional: per-action approval in the app for owner sessions closed by a client."
   ],
-  "recommendedNextSteps": ["Loop 58: credentials by reference, configured vs verified, rotation."],
+  "recommendedNextSteps": [
+    "Loop 58: credentials by reference, configured vs verified, rotation."
+  ],
   "reportedAt": "2026-12-20",
   "submittedBy": "Claude Code session 5519f5b2"
 }
