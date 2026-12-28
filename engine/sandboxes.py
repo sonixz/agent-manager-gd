@@ -330,7 +330,9 @@ class Sandboxes:
                 f.write(f'app = "{app}"\nprimary_region = "{region}"\n\n[build]\n  dockerfile = "Dockerfile"\n')
             # each build its own label (owner, 2026-11-15: a machine made after a rebuild still had the image of Loop 12:
             # every build was pushed as « v1 » and new machines kept getting the first one)
-            label = f"v{IMAGE_VERSION}-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}"
+            # plus a random part: two builds in one second, or after WSL's wall clock stepped back, never share a label
+            # (2026-12-28: the test saw the same label twice); nothing sorts or parses it, the config keeps the last one
+            label = f"v{IMAGE_VERSION}-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}-{secrets.token_hex(2)}"
             rc, out = self.fly.run("deploy", "--build-only", "--push", "--remote-only", "--app", app, "--image-label", label,
                                    "--config", os.path.join(tmp, "fly.toml"), cwd=tmp, timeout=1800)
         if rc != 0:

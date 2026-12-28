@@ -59,8 +59,13 @@ class Planted(unittest.TestCase):
 
     def test_the_planted_program_really_runs_with_plain_git(self):
         # the trap is real: without the hardening, a plain status or diff runs it
-        subprocess.run(["git", "-C", self.repo, "status", "--porcelain"], capture_output=True)
-        subprocess.run(["git", "-C", self.repo, "diff"], capture_output=True)
+        # stdin closed and a time limit: the planted program is « cat », which would wait forever on an inherited stdin
+        # that never ends (a terminal, a socket: it hung a full run on 2026-12-28)
+        for args in (["status", "--porcelain"], ["diff"]):
+            try:
+                subprocess.run(["git", "-C", self.repo, *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
+            except subprocess.TimeoutExpired:
+                pass
         self.assertTrue(self.ran())
 
     def test_review_reads_the_diff_without_running_it(self):
