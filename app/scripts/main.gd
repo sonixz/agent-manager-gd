@@ -23,6 +23,8 @@ const TunnelsService := preload("res://modules/tunnels/tunnels_service.gd")   # 
 const TunnelsPanel := preload("res://modules/tunnels/tunnels_panel.gd")
 const ExplorerModel := preload("res://modules/explorer/explorer_model.gd")   # Loops 60–62: the Session Explorer
 const ExplorerPanel := preload("res://modules/explorer/explorer_panel.gd")
+const AppProvenance := preload("res://modules/provenance/app_provenance.gd")   # Loop 63: what runs, measured at start
+const ProvenanceCard := preload("res://modules/provenance/provenance_card.gd")
 const McpWidgets := preload("res://scripts/mcp_widgets.gd")
 const ClientWidgets := preload("res://scripts/client_widgets.gd")
 const ACT_KEYS := ["working", "approval", "waiting", "done", "idle", "exited", "missing"]
@@ -139,6 +141,8 @@ var setup_facts := {}       # what the last reading of the ground gave (Setup ch
 var setup_thread: Thread    # the reading on its way: it takes seconds and never runs while a frame is drawn
 var setup_again := false    # a reading was asked while one was on its way
 var setup_host := {}        # the engine's own figures (memory, disk, what each session weighs); {} when it does not answer
+var app_prov := {}          # Loop 63: what this app loaded, measured in _ready (AppProvenance.measure)
+var setup_prov := {}        # GET /provenance: the engine, the app as the engine checked it, the MCP servers
 var setup_hist := {}        # the same over time (/host/history), for the span chosen; {} until the engine told it
 var setup_range := "1h"     # the span the dashboard shows
 var setup_dash: Control     # the engine room's dashboard: kept from one layout to the next, so the page does not jump
@@ -288,6 +292,7 @@ func approval_color() -> Color:
 
 
 func _ready() -> void:
+	app_prov = AppProvenance.measure()   # first: what this app loaded, before anything can move the checkout
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS)
 	AmTheme.apply(str(cfg.get_value("ui", "theme", OS.get_environment("AGMGD_THEME") if OS.get_environment("AGMGD_THEME") != "" else "focus")))
@@ -320,6 +325,7 @@ func _ready() -> void:
 		set_view("setup")
 		return
 	status_label.text = "%s for commands" % key_text("palette")
+	_send_app_provenance()
 	await refresh_brain()
 	var brain_timer := Timer.new()  # the Brain is checked again every 10 s: the badge and the ✦ lights always tell the truth
 	brain_timer.wait_time = 10.0
@@ -8313,6 +8319,21 @@ func _setup_read() -> void:
 			status_label.text = "Still reading: Windows or WSL is slow to answer.")
 	_setup_ask_host()
 	_setup_ask_history()
+	_setup_ask_provenance()
+
+
+## Loop 63: the app tells the engine what it loaded; the engine checks it against that commit's own files.
+func _send_app_provenance() -> void:
+	var r := await engine.call_api("POST", "/provenance/app", app_prov)
+	if not r.has("error"):
+		app_prov["verified"] = r.get("verified", "unknown")
+
+
+func _setup_ask_provenance() -> void:
+	var r := await engine.call_api("GET", "/provenance") if engine.connected else {}
+	setup_prov = {} if r.has("error") else r
+	if view == "setup":
+		_layout_view()
 
 
 ## The engine room's figures that only the engine knows. Asked aside: the page does not wait for them. When the
@@ -8529,6 +8550,15 @@ func _setup_rows() -> Array:
 				_layout_view()))
 	# --- the engine room (Loop 36): how the ground is doing. A dashboard when the engine answers: the figures of now,
 	# the memory over time by session, the sessions. Without the engine, the few lines Windows alone can tell.
+	# --- what is running (Loop 63): the app, the engine and the MCP servers, as measured when each started
+	var gap0 := Control.new()
+	gap0.custom_minimum_size.y = 10
+	rows.append(gap0)
+	rows.append(_section_label("What is running"))
+	var card := ProvenanceCard.new()
+	card.size_flags_horizontal = SIZE_EXPAND_FILL
+	card.set_data(setup_prov, app_prov)
+	rows.append(card)
 	var room: Array = SetupProbe.engine_room(setup_facts, setup_host, setup_probe.on_windows)
 	if not setup_facts.is_empty() and room.any(func(l: Dictionary) -> bool: return l["label"] != "Memory, sessions"):  # something real to say
 		var gap := Control.new()

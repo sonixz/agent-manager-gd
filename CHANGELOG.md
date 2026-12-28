@@ -5,6 +5,18 @@ Newest first.
 
 ## Unreleased: alpha
 
+### What is running, and updating without losing a session (Loop 63, on its branch)
+- ⌂ Setup › **What is running**: the app, the engine and the MCP servers, each as it measured itself when it started
+  (source or export, version, commit, and « same as commit » only when the files it loaded are exactly that commit's).
+  « unknown » when it was not measured; a band when the app and the engine run different commits. The engine's
+  `/health` carries its build; release builds carry `BUILD.json`, and `tools/release.sh` checks it.
+- `tools/update_check.py`: before and after an update, it lists the tmux sessions with their panes and pids, the
+  engine, every MCP server and where it hangs, the tunnels' health; plans the restart with the real pids or refuses when
+  it is ambiguous; `--compare` says what survived. It reads only and has no « apply ».
+- [docs/UPDATE.md](docs/UPDATE.md): the exact way to update the app and the engine on Windows with WSL, keep every
+  session and tunnel, check, and go back. An engine restart that keeps every session and pane is tested on an isolated
+  engine, socket and data folder.
+
 ### New cloud machines go where Fly.io moves a closing region (2026-12-22)
 - Fly.io keeps six regions and closes eleven, Toronto among them: a volume asked in Toronto was refused with
   « region yyz not found », so no Online machine could be made any more. New machines and their volumes now go

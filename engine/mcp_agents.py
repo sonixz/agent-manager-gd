@@ -548,6 +548,19 @@ def main():
             sys.stderr.write("usage: mcp_agents.py --client <id> (the id Agent Manager shows)\n")
             return 2
     eng = Engine(client)
+    try:   # Loop 63: what this MCP server loaded, in <home>/provenance/mcp-<pid>.json (no secret: a digest, a commit)
+        import provenance
+        home = default_home()
+        rec = provenance.capture("mcp")
+        rec.update(client=client or None, session=os.environ.get("AGMGD_SESSION") or None)
+
+        def _measure():
+            provenance.complete(rec)
+            provenance.write(home, rec)
+        import threading
+        threading.Thread(target=_measure, daemon=True).start()
+    except Exception:   # never in the way of the protocol
+        pass
     for line in sys.stdin:
         line = line.strip()
         if not line:

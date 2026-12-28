@@ -16,6 +16,8 @@ const SecW := preload("res://scripts/secret_widgets.gd")
 const Mcp := preload("res://scripts/mcp_view.gd")
 const Tun := preload("res://modules/tunnels/tunnels_service.gd")
 const Ex := preload("res://modules/explorer/explorer_model.gd")
+const Prov := preload("res://modules/provenance/app_provenance.gd")   # Loop 63
+const ProvCard := preload("res://modules/provenance/provenance_card.gd")
 
 var failed := 0
 var passed := 0
@@ -50,6 +52,7 @@ func _initialize() -> void:
 			_repo_cases()
 			_sandbox_cases()
 			_mcp_cases()
+			_provenance_cases()
 			print("%d passed, %d failed" % [passed, failed])
 			quit(1 if failed > 0 else 0)
 			return
@@ -635,3 +638,24 @@ func _sandbox_cases() -> void:
 	check("ports: a wire for each, with the words of each end", wr.map(func(r: Dictionary) -> String: return "%s | %s" % [r["left"], r["right"]]) == ["localhost:8501 | streamlit :8501", "localhost:9001 | :9000", "localhost:1080  SOCKS | everything inside", "this computer's :5432 | its own :5432  (a rule)"] and wr[1]["state"] == "paused")
 	check("ports: the way back to the Second Brain in words", Sbx.brain_words({"state": "open", "brain_way": "carrier", "brain_refused": 2}) == "Second Brain: carried by this connection, so the agent keeps it when its terminal is closed · 2 requests to anything else refused" and Sbx.brain_words({"state": "open", "brain_way": "terminal"}).contains("takes it over when the terminal closes") and Sbx.brain_words({"state": "closed"}) == "")
 
+
+## Loop 63: the app's own measure agrees with engine/provenance.py; « What is running » says only what is known.
+func _provenance_cases() -> void:
+	var ref := "33f0f1c5f8d32d8e04751c9cc91e579f6cfce1c7137a8454f8403d0ae99b3d76"   # engine/provenance.py digest() of the same two files
+	check("provenance: the app's digest is the engine's", Prov.digest({"app/b.tscn": "[gd_scene]\n".to_utf8_buffer(), "app/a.gd": "x\n".to_utf8_buffer()}) == ref)
+	check("provenance: carriage returns do not count", Prov.digest({"app/a.gd": "x\r\n".to_utf8_buffer(), "app/b.tscn": "[gd_scene]\r\n".to_utf8_buffer()}) == ref)
+	var m := Prov.measure()
+	check("provenance: from source, a commit read from .git at start", m["kind"] == "source" and str(m["commit"]).length() == 40 and str(m["commit_from"]).begins_with(".git"))
+	check("provenance: the files are app/*.gd, *.tscn and project.godot, nothing under .godot", Prov.files(ProjectSettings.globalize_path("res://").trim_suffix("/")).keys().all(
+		func(k: String) -> bool: return k.begins_with("app/") and not k.contains("/.") and (k.ends_with(".gd") or k.ends_with(".tscn") or k == "app/project.godot")))
+	check("provenance: unknown says unknown", Prov.short({}) == "unknown" and Prov.short({"kind": "source"}).contains("commit unknown"))
+	var card = ProvCard.new()
+	card.set_data({}, {})
+	check("what is running: nothing measured, three rows, all unknown, no band", card._rows().size() == 3 and card._rows().all(func(r: Dictionary) -> bool: return r["state"] == "unknown") and card._band() == "")
+	check("what is running: MCP servers without a record say so", str(card._rows()[2]["line"]).begins_with("no record yet"))
+	card.set_data({"engine": {"kind": "source", "commit": "a".repeat(40), "verified": "same as commit"}, "app": {"kind": "source", "commit": "b".repeat(40), "verified": "same as commit"},
+		"mcp": [{"pid": 1, "alive": true, "commit": "a".repeat(40), "verified": "same as commit"}, {"pid": 2, "alive": false, "commit": "c".repeat(40)}], "app_and_engine_same_commit": false}, {})
+	check("what is running: app and engine on different commits: a band says so", card._band().contains("different commits"))
+	check("what is running: only MCP servers still alive are counted", str(card._rows()[2]["line"]).begins_with("1 running") and card._rows()[2]["state"] == "same as commit")
+	check("what is running: the card is named for a screen reader", card.accessibility_name.begins_with("What is running: App"))
+	card.free()

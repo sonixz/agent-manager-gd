@@ -24,6 +24,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--socket", default=os.environ.get("AGMGD_TMUX_SOCKET", "agmgd"))
     a = ap.parse_args(argv)
     h = home()
+    from . import provenance
+    prov = provenance.start("engine", h)   # Loop 63: what this engine loaded, measured now, never later from the disk
     tmux = Tmux(a.socket)
     if not tmux.available():
         print("tmux is not installed (sudo apt install tmux, by you)", file=sys.stderr)
@@ -36,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     sessions = Sessions(Store(os.path.join(h, "data", "sessions.sqlite3")), tmux, h, brain if brain.enabled else None)
     print("Second Brain: " + ("connected" if brain.enabled and brain.status()["connected"] else "not connected"), flush=True)
     sessions.port = a.port
+    sessions.provenance = prov
     srv = serve(sessions, load_token(h), a.port)
     import threading
     from .sandbox_ops import monitor

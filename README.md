@@ -137,7 +137,7 @@ shares the same memory. Turn it off with `AGMGD_BRAIN=off`.
   troubleshooting).
 - [Install](docs/INSTALL.md) · [Repositories and their keys](docs/REPOSITORIES.md) · [Changelog](CHANGELOG.md)
 - [Architecture](docs/ARCHITECTURE.md) · [MCP reference: tools, examples, who may do what](docs/MCP.md) ·
-  [Troubleshooting the engine and MCP](docs/TROUBLESHOOTING.md) · [End-to-end validation plan](docs/E2E-VALIDATION.md)
+  [Updating without losing a session](docs/UPDATE.md) · [Troubleshooting the engine and MCP](docs/TROUBLESHOOTING.md) · [End-to-end validation plan](docs/E2E-VALIDATION.md)
 - [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## Status

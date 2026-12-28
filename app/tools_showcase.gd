@@ -2573,6 +2573,26 @@ for i in range(600):
 			await wait(0.6)
 			_plain_paths()
 			await shot("client-lifecycle")
+		"loop63-provenance":   # Loop 63: « What is running », as this isolated engine and this app measured themselves
+			main.set_view("setup")
+			for l63_i in 40:
+				await wait(0.5)
+				if main.setup_prov.get("engine") is Dictionary and str(main.setup_prov["engine"].get("verified", "measuring")) != "measuring" \
+						and main.setup_prov.get("app") is Dictionary:
+					break
+				main._setup_ask_provenance()
+			await wait(1.0)
+			await shot("what-is-running")
+			# the same page when the engine still runs an older commit than the app (simulated here: the commit is changed)
+			var l63_p: Dictionary = main.setup_prov.duplicate(true)
+			if l63_p.get("engine") is Dictionary:
+				l63_p["engine"]["commit"] = "aae331a" + "0".repeat(33)
+				l63_p["engine"]["verified"] = "unknown"
+			l63_p["app_and_engine_same_commit"] = false
+			main.setup_prov = l63_p
+			main._layout_view()
+			await wait(0.8)
+			await shot("what-is-running-mismatch")
 		"loop60-explorer", "loop61-organise", "loop62-supervise":   # Loops 60–62: fifty synthetic sessions, no engine data
 			var l60_now := Time.get_unix_time_from_system()
 			main.explorer_fake = main.ExplorerModel.synthetic(50, l60_now)

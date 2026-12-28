@@ -15,6 +15,15 @@ ship() {  # $1 folder: the engine, the sandbox image recipe, docs
   cp sandbox/* "$1/sandbox/"
   cp README.md THIRD_PARTY_NOTICES.md LICENSE CHANGELOG.md SECURITY.md "$1/"
   echo "$VER" > "$1/VERSION"
+  # Loop 63: what this build is made of, read by the engine and the app at their start (provenance): no secret
+  python3 - "$1/BUILD.json" "$VER" <<'PY'
+import json, subprocess, sys, time
+git = lambda *a: subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", *a],
+                                capture_output=True, text=True).stdout.strip()
+dirty = git("status", "--porcelain", "--untracked-files=no", "--", "engine", "app") != ""
+json.dump({"version": sys.argv[2], "commit": git("rev-parse", "HEAD") or None, "dirty": dirty,
+           "built": time.strftime("%Y-%m-%dT%H:%M:%S%z")}, open(sys.argv[1], "w"), indent=1)
+PY
 }
 W=dist/AgentManagerGD-win64
 mkdir -p "$W"

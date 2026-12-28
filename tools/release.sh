@@ -88,10 +88,10 @@ else
 relay() { while IFS=$'\t' read -r kind msg; do
   case "$kind" in F) bad "$msg" ;; W) warn "$msg" ;; O) ok "$msg" ;; *) [[ -n "$kind" ]] && echo "           $kind" ;; esac
 done; }
-relay < <(python3 - "$ZIP" "$VER" "$HOME" "$(whoami)" <<'EOF'
-import re, subprocess, sys, zipfile
+relay < <(python3 - "$ZIP" "$VER" "$HOME" "$(whoami)" "$head" <<'EOF'
+import json, re, subprocess, sys, zipfile
 
-path, ver, home, user = sys.argv[1:5]
+path, ver, home, user, head = sys.argv[1:6]
 top = "AgentManagerGD-win64/"
 git = lambda *a: subprocess.run(["git", *a], capture_output=True).stdout
 try:
@@ -109,6 +109,12 @@ print(f"F\tmissing from the archive: {', '.join(missing)}" if missing else "O\tt
 if top + "VERSION" in names:
     said = z.read(top + "VERSION").decode().strip()
     print(f"O\tVERSION says {said}" if said == ver else f"F\tVERSION says {said}, not {ver}")
+if top + "BUILD.json" in names:   # Loop 63: the provenance the app and the engine report at their start
+    b = json.loads(z.read(top + "BUILD.json").decode() or "{}")
+    print(f"O\tBUILD.json names {head[:7]}, clean" if b.get("commit") == head and not b.get("dirty") else
+          f"F\tBUILD.json names {str(b.get('commit'))[:7]}{' (dirty)' if b.get('dirty') else ''}, not {head[:7]}")
+else:
+    print("F\tBUILD.json is missing: the app and the engine could not say what they are")
 
 # built from this commit: what the archive ships as text is what HEAD holds
 shipped = [n[len(top):] for n in names if n.startswith(top + "engine/") and not n.endswith("/")] + ["CHANGELOG.md", "README.md", "installer/install.ps1"]

@@ -9,6 +9,7 @@ import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from . import provenance
 from .sessions import TOOLS, Sessions
 
 VERSION = "0.1.0"
@@ -23,6 +24,27 @@ def load_token(home: str) -> str:
             f.write(secrets.token_urlsafe(32))
     with open(path, encoding="utf-8") as f:
         return f.read().strip()
+
+
+def provenance_view(sessions: Sessions) -> dict:
+    """Loop 63: the engine's own record, the app's last report, and every MCP server's record in <home>/provenance."""
+    mcp = []
+    d = os.path.join(sessions.home, "provenance") if sessions.home else ""
+    for name in sorted(os.listdir(d)) if d and os.path.isdir(d) else []:
+        if name.startswith("mcp-") and name.endswith(".json"):
+            try:
+                with open(os.path.join(d, name), encoding="utf-8") as f:
+                    rec = json.load(f)
+            except (OSError, ValueError):
+                continue
+            rec["alive"] = provenance.alive(rec)
+            mcp.append(rec)
+    eng = getattr(sessions, "provenance", None)
+    app = getattr(sessions, "app_provenance", None)
+    same = None
+    if eng and app and eng.get("commit") and app.get("commit"):
+        same = eng["commit"] == app["commit"]
+    return {"engine": eng, "app": app, "mcp": mcp, "app_and_engine_same_commit": same}
 
 
 def make_handler(sessions: Sessions, token: str):
@@ -81,7 +103,10 @@ def make_handler(sessions: Sessions, token: str):
             url = urlparse(self.path)
             parts = [p for p in url.path.split("/") if p]
             if parts == ["health"]:
-                return self._reply(200, {"ok": True, "version": VERSION, "tmux": sessions.tmux.version()})
+                # Loop 63: what this engine loaded, measured at its start (no secret: a digest, a commit, a tag)
+                prov = getattr(sessions, "provenance", None)
+                build = {k: prov.get(k) for k in ("kind", "version", "commit", "verified", "code_sha256", "started_iso", "pid")} if prov else None
+                return self._reply(200, {"ok": True, "version": VERSION, "tmux": sessions.tmux.version(), "build": build})
             if len(parts) >= 3 and parts[0] == "sandbox-brain":
                 return self._sandbox_brain(method, parts)
             if parts == ["secret-ticket"] and method == "POST":   # a session's launcher: its ticket is its only right
@@ -164,6 +189,11 @@ def make_handler(sessions: Sessions, token: str):
                     return self._reply(201, sessions.github_create(str(b.get("name", "")), str(b.get("visibility", "private")),
                                                                    str(b.get("description", "")), str(b.get("local_path", "")),
                                                                    bool(b.get("write", True))))
+                if parts == ["provenance"] and method == "GET":   # Loop 63: engine, app and MCP servers, as measured at their start
+                    return self._reply(200, provenance_view(sessions))
+                if parts == ["provenance", "app"] and method == "POST":
+                    sessions.app_provenance = provenance.check_report(self._body())
+                    return self._reply(200, sessions.app_provenance)
                 if parts == ["tunnels"] and method == "GET":   # Loop 59: owner only; no client route, no MCP tool
                     return self._reply(200, sessions.tunnels.state(fresh=parse_qs(url.query).get("fresh", [""])[0] == "1"))
                 if parts == ["tunnels", "policy"] and method == "POST":
