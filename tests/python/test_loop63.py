@@ -353,6 +353,10 @@ class EngineRestartKeepsSessions(unittest.TestCase):
         self.api("POST", f"/sessions/{made[0]}/send", {"text": "echo before-restart", "enter": True})
         before = self.panes()
         self.assertEqual(len(before), 3)
+        rec_path = os.path.join(self.home, "provenance", f"engine-{a.pid}.json")
+        t0 = time.monotonic()
+        while not os.path.exists(rec_path) and time.monotonic() - t0 < 60:   # git measures aside: slower on a busy machine
+            time.sleep(0.2)
         snap = os.path.join(self.tmp, "before.json")
         r = self.check("--save", snap)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

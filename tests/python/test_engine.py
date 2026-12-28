@@ -569,9 +569,11 @@ class EngineTest(unittest.TestCase):
 
     def test_a_shell_running_a_program_is_working(self):
         s = self.sessions.create("sh", "shell", self.tmp)
-        self.sessions.send(s["id"], "sleep 3")
-        end = time.time() + 3
-        while self.sessions.get(s["id"])["activity"] != "working" and time.time() < end:
+        # a loaded machine can take seconds to start the shell: a program long enough, and the monotonic clock (the WSL
+        # wall clock steps back), so the window cannot close before the program runs (it was flaky with 3 s on both)
+        self.sessions.send(s["id"], "sleep 12")
+        end = time.monotonic() + 12
+        while self.sessions.get(s["id"])["activity"] != "working" and time.monotonic() < end:
             time.sleep(0.1)
         self.assertEqual(self.sessions.get(s["id"])["activity"], "working")
 

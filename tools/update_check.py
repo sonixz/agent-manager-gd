@@ -195,6 +195,8 @@ def inventory(a) -> dict:
     pane_of = {p["pid"]: p for p in tm["panes"]}
     log = reflog(a.checkout)
     # the engine(s) for this port
+    health = http_json(f"http://127.0.0.1:{a.port}/health")
+    build = (health or {}).get("build") if isinstance(health, dict) else None
     engines = []
     for p in ps:
         if re.search(r"python[0-9.]*\s+-m\s+engine\b", p["cmd"]):
@@ -203,10 +205,12 @@ def inventory(a) -> dict:
             if port != a.port:
                 continue
             rec = record(a.home, "engine", p["pid"])
+            if not rec and isinstance(build, dict) and build.get("pid") == p["pid"]:
+                rec = {**build, "from": "/health"}   # its record is not written yet (git still measuring) or not readable
             engines.append({"pid": p["pid"], "ppid": p["ppid"], "start": p["start"], "cwd": cwd_of(p["pid"]),
                             "cmd": redact(p["cmd"])[:160], "record": rec,
                             "checkout_at_start_hint": None if rec else at(log, p["start"])})
-    health = http_json(f"http://127.0.0.1:{a.port}/health")
+
     # every MCP server of Agent Manager, and where it hangs
     mcps = []
     for p in ps:
