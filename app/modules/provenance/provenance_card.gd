@@ -33,7 +33,7 @@ func _rows() -> Array:
 		"%d running with a record · %s" % [alive.size(), ", ".join(commits.keys())]
 	var mstate := "unknown"
 	if not alive.is_empty():
-		mstate = "same as commit" if alive.all(func(m: Dictionary) -> bool: return str(m.get("verified")) == "same as commit") else "differs from commit"
+		mstate = "same as commit" if alive.all(func(m: Dictionary) -> bool: return str(m.get("verified")) in ["same as commit", "same as build"]) else "differs from commit"
 	return [
 		{"name": "App", "line": AppProvenance.short(app), "state": str(app.get("verified", "unknown")) if app is Dictionary else "unknown",
 			"when": str(app.get("started_iso", "")) if app is Dictionary else ""},
@@ -55,9 +55,9 @@ func _height() -> float:
 
 
 func _color(state: String) -> Color:
-	if state == "same as commit":
+	if state in ["same as commit", "same as build"]:
 		return AmTheme.col("MINT")
-	if state == "differs from commit":
+	if state in ["differs from commit", "differs from build"]:
 		return AmTheme.col("WARN")
 	return AmTheme.col("MUTED")
 
@@ -78,9 +78,9 @@ func _draw() -> void:
 		# the mark: a full disc (same as commit), a ring with a dot (differs), a thin hollow ring (unknown)
 		var centre := Vector2(18, y + (ROW_H - 6) / 2)
 		match str(r["state"]):
-			"same as commit":
+			"same as commit", "same as build":
 				draw_circle(centre, 6, c)
-			"differs from commit":
+			"differs from commit", "differs from build":
 				draw_arc(centre, 6, 0, TAU, 20, c, 2.0)
 				draw_circle(centre, 2.5, c)
 			_:

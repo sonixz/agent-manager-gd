@@ -168,7 +168,12 @@ def complete(info: dict) -> dict:
     elif b:
         info.update(kind="export", commit=b.get("commit") or None, commit_from="BUILD.json" if b.get("commit") else None,
                     version=b.get("version"))
-    info["verified"] = verdict(info["code_sha256"], commit_digest(component, info["commit"], root)) if info["commit"] else "unknown"
+    if info["kind"] == "export":
+        # a release folder has no git: its files are checked against the digest the build recorded beside them
+        built = (b or {}).get("engine_sha256" if component in ("engine", "mcp") else "app_sha256")
+        info["verified"] = ("same as build" if built == info["code_sha256"] else "differs from build") if built else "unknown"
+    else:
+        info["verified"] = verdict(info["code_sha256"], commit_digest(component, info["commit"], root)) if info["commit"] else "unknown"
     info["measured_ms"] = int((time.monotonic() - t0) * 1000)
     return info
 

@@ -18,11 +18,15 @@ ship() {  # $1 folder: the engine, the sandbox image recipe, docs
   # Loop 63: what this build is made of, read by the engine and the app at their start (provenance): no secret
   python3 - "$1/BUILD.json" "$VER" <<'PY'
 import json, subprocess, sys, time
+sys.path.insert(0, ".")
+from engine import provenance
 git = lambda *a: subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", *a],
                                 capture_output=True, text=True).stdout.strip()
 dirty = git("status", "--porcelain", "--untracked-files=no", "--", "engine", "app") != ""
 json.dump({"version": sys.argv[2], "commit": git("rev-parse", "HEAD") or None, "dirty": dirty,
-           "built": time.strftime("%Y-%m-%dT%H:%M:%S%z")}, open(sys.argv[1], "w"), indent=1)
+           "built": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+           "engine_sha256": provenance.digest(provenance.files_on_disk("engine")),
+           "app_sha256": provenance.digest(provenance.files_on_disk("app"))}, open(sys.argv[1], "w"), indent=1)
 PY
 }
 W=dist/AgentManagerGD-win64

@@ -108,6 +108,16 @@ class Provenance(unittest.TestCase):
             json.dump({"version": "0.62.0-alpha", "commit": "a" * 40}, f)
         i = self.measured(root=plain)
         self.assertEqual((i["kind"], i["version"], i["commit_from"], i["verified"]), ("export", "0.62.0-alpha", "BUILD.json", "unknown"))
+        with open(os.path.join(plain, "BUILD.json"), "w") as f:   # the digest a build records beside its files
+            json.dump({"version": "0.63.0-alpha", "commit": "a" * 40,
+                       "engine_sha256": provenance.digest(provenance.files_on_disk("engine", plain))}, f)
+        self.assertEqual(self.measured(root=plain)["verified"], "same as build")
+        with open(os.path.join(plain, "engine", "a.py"), "a") as f:
+            f.write("# edited after the build\n")
+        self.assertEqual(self.measured(root=plain)["verified"], "differs from build")
+        inside = os.path.join(self.repo, "dist", "release")   # an export folder inside a checkout: never git's answer
+        shutil.copytree(plain, inside)
+        self.assertEqual(self.measured(root=inside)["verified"], "differs from build")
 
     def test_the_apps_report_is_checked_against_its_commit(self):
         head = subprocess.run(["git", "-C", self.repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
