@@ -411,6 +411,11 @@ def main(argv=None) -> int:
     if a.compare:
         with open(a.compare, encoding="utf-8") as f:
             before = json.load(f)
+        # a new engine measures its code aside (git, a second or more on a busy machine): wait for it, bounded
+        t0 = time.monotonic()
+        while (((inv["health"] or {}).get("build") or {}).get("verified") == "measuring") and time.monotonic() - t0 < 60:
+            time.sleep(1)
+            inv["health"] = http_json(f"http://127.0.0.1:{a.port}/health")
         res = compare(before, inv)
         if a.json:
             print(json.dumps({"compare": [{"ok": ok, "what": w} for ok, w in res]}, indent=1))
