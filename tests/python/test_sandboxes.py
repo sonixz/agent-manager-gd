@@ -47,7 +47,7 @@ class FakeFly:
         if args[:2] == ("ips", "release"):
             self.ips = [i for i in self.ips if i["Address"] != args[2]]
         if args[:2] == ("volumes", "create") and getattr(self, "fail_volume", False):
-            return 1, "no capacity"
+            return 1, self.fail_volume if isinstance(self.fail_volume, str) else "no capacity"
         return 0, "ok"
 
     def json(self, *args):
@@ -355,7 +355,7 @@ class SandboxesTest(unittest.TestCase):
         sz = self.s.sandboxes.sizes()
         self.assertEqual([x["id"] for x in sz["sizes"]][:3], ["shared-cpu-1x-256", "shared-cpu-1x-512", "shared-cpu-1x-1024"])
         self.assertEqual((sz["chosen"], sz["source"]), ("shared-cpu-1x-1024", "docs.fly.io/about/pricing, read 2026-11-12"))
-        self.assertIn("floors", sz["region_note"])                       # yyz is not one of the regions the page prices
+        self.assertEqual((sz["region"], sz["region_note"]), ("iad", ""))   # the default region is one the page prices
         with self.assertRaises(ValueError):
             self.s.sandboxes.choose_size("huge-cpu-64x")
         self.assertEqual(self.s.sandboxes.choose_size("performance-cpu-2x-4096")["chosen"], "performance-cpu-2x-4096")
@@ -365,8 +365,66 @@ class SandboxesTest(unittest.TestCase):
         run = next(c for c in self.fly.calls if c[:2] == ("machine", "run"))
         self.assertEqual(run[run.index("--vm-cpu-kind") + 1:run.index("--vm-cpu-kind") + 6], ("performance", "--vm-cpus", "2", "--vm-memory", "4096"))
         self.assertEqual(self.s.sandboxes.by_session(d["id"])["size"], "performance-cpu-2x-4096")
+        self.s.sandboxes.set_config("region", "lhr")
+        self.assertIn("floors", self.s.sandboxes.sizes()["region_note"])   # lhr is not one of the regions the page prices
         self.s.sandboxes.set_config("region", "iad")
         self.assertEqual(self.s.sandboxes.sizes()["region_note"], "")
+
+    def test_a_region_fly_is_closing_sends_new_machines_where_fly_moves_it(self):
+        """Owner, 2026-12-22: « on s'en va à Ashburn ». Fly.io closes Toronto (changelog of 2026-12-10): a volume asked
+        there is refused (« region yyz not found »). What « prepare » kept stays; new machines go to the destination."""
+        from engine import sandboxes as sbx
+        self.assertEqual(self.s.sandboxes.status()["region"], "iad")                  # nothing kept yet: the default
+        self.assertEqual(self.s.sandboxes.status()["region_closing"], "")
+        self.s.sandboxes.prepare()
+        self.s.sandboxes.set_config("region", "yyz")                                   # what a cloud prepared before kept
+        st = self.s.sandboxes.status()
+        self.assertEqual((st["region"], st["region_closing"]), ("iad", "yyz"))
+        sz = self.s.sandboxes.sizes()
+        self.assertEqual((sz["region"], sz["region_closing"]), ("iad", "yyz"))
+        self.assertIn("closing yyz", sz["region_note"])
+        self.assertIn("new machines go to iad", sz["region_note"])
+        self.assertNotIn("floors", sz["region_note"])                                  # iad is priced by the page
+        d = self.s.create_online_session("lab", "shell", "", 8080, volume_gb=3)
+        vol = next(c for c in self.fly.calls if c[:2] == ("volumes", "create"))
+        run = next(c for c in self.fly.calls if c[:2] == ("machine", "run"))
+        self.assertEqual(vol[vol.index("--region") + 1], "iad")
+        self.assertEqual(run[run.index("--region") + 1], "iad")
+        self.assertEqual(self.s.sandboxes.by_session(d["id"])["region"], "iad")        # its record says where it really is
+        self.assertFalse(any("yyz" in a for c in self.fly.calls for a in c if isinstance(a, str)))
+        self.assertEqual(self.s.sandboxes.config("region"), "yyz")                     # creating a machine rewrites nothing
+        self.assertEqual({sbx.open_region(r) for r in sbx.CLOSING_REGIONS}, {"iad", "sjc", "sin", "fra"})
+        self.assertEqual((sbx.open_region("lhr"), sbx.open_region(" YYZ "), sbx.open_region("")), ("lhr", "iad", ""))
+
+    def test_prepare_keeps_the_region_in_use_unless_one_is_given(self):
+        """« Rebuild » sends no region: it used to put Toronto back every time."""
+        self.s.sandboxes.prepare()
+        self.assertEqual(self.s.sandboxes.config("region"), "iad")                     # the default is kept, written down
+        self.s.sandboxes.prepare(region="lhr")
+        self.assertEqual(self.s.sandboxes.config("region"), "lhr")
+        self.s.sandboxes.prepare()                                                     # no region: the one in use stays
+        self.assertEqual(self.s.sandboxes.config("region"), "lhr")
+        self.s.sandboxes.prepare(region="yyz")                                         # a closing one: its destination
+        self.assertEqual(self.s.sandboxes.config("region"), "iad")
+        self.assertEqual(self.s.sandboxes.status()["region_closing"], "")
+        self.s.sandboxes.set_config("region", "yyz")
+        self.s.sandboxes.prepare()                                                     # a rebuild moves what was kept
+        self.assertEqual(self.s.sandboxes.config("region"), "iad")
+        for bad in ("Toronto", "ia", "iad; rm", "../x"):
+            with self.assertRaises(ValueError):
+                self.s.sandboxes.prepare(region=bad)
+        self.assertEqual(self.s.sandboxes.config("region"), "iad")
+
+    def test_a_region_fly_refuses_says_what_to_do(self):
+        from engine import sandboxes as sbx
+        self.assertIn("takes no new machine in xyz", sbx.region_hint("Error: region xyz not found", "xyz"))
+        self.assertEqual(sbx.region_hint("no capacity", "iad"), "")
+        self.s.sandboxes.prepare()
+        self.fly.fail_volume = "Error: region iad not found"
+        with self.assertRaises(ValueError) as e:
+            self.s.create_online_session("blog", "shell", "", 3000)
+        self.assertIn("region iad not found", str(e.exception))
+        self.assertIn("Choose another region", str(e.exception))
 
     def test_fly_is_not_asked_at_every_look(self):
         self.s.sandboxes.prepare()

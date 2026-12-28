@@ -41,6 +41,28 @@ SIZES = [
 PRICES = {s["id"]: s["month"] for s in SIZES}
 DEFAULT_SIZE = "shared-cpu-1x-1024"
 CHEAPEST_REGIONS = ("iad", "ewr")
+DEFAULT_REGION = "iad"
+# Fly.io keeps six regions (sjc, iad, lhr, fra, sin, nrt) and closes eleven: a closing region refuses new volumes
+# (« region yyz not found », seen 2026-12-22) and its workloads move to the region named here from 2027-02-01 to the
+# end of March 2027. So a new machine goes straight to that destination; a machine that exists keeps the region it has.
+# Source: fly.io/changelog/2027-region-consolidation (2026-12-10); owner, 2026-12-22: « on s'en va à Ashburn ».
+CLOSING_REGIONS = {"yyz": "iad", "ewr": "iad", "ord": "iad", "dfw": "iad", "lax": "sjc", "gru": "sjc", "syd": "sin",
+                   "jnb": "fra", "ams": "fra", "arn": "fra", "cdg": "fra"}
+REGIONS_SOURCE = "fly.io/changelog/2027-region-consolidation, read 2026-12-22"
+
+
+def region_hint(out: str, region: str) -> str:
+    """What to add to Fly.io's answer when it refuses the region itself (flyctl: « region xyz not found »)."""
+    if "region" in out.lower() and "not found" in out.lower():
+        return (f" (Fly.io takes no new machine in {region}: it may be closing it. Choose another region: "
+                f"POST /sandboxes/prepare with a region, e.g. {DEFAULT_REGION})")
+    return ""
+
+
+def open_region(region: str) -> str:
+    """The region a new machine really goes to: the one asked, or where Fly.io moves it when it is closing."""
+    region = (region or "").strip().lower()
+    return CLOSING_REGIONS.get(region, region)
 STOPPED_GB_MONTH = 0.15
 PRICE_SOURCE = "docs.fly.io/about/pricing, read 2026-11-12"
 
@@ -249,9 +271,19 @@ class Sandboxes:
         demo = isinstance(self.fly, DemoFly)
         return {"flyctl": demo or os.path.exists(FLYCTL), "token": demo or bool(self.keys.describe("fly")["set"]),
                 "org": self.config("org"), "app": self.config("app"), "image": self.config("image"), "ready": ready,
-                "region": self.config("region", "yyz"), "prices": PRICE_SOURCE, "job": dict(self._job)}
+                "region": self.region(), "region_closing": self.region_closing(), "prices": PRICE_SOURCE,
+                "job": dict(self._job)}
 
-    def prepare_async(self, org: str = "", region: str = "yyz") -> dict:
+    def region(self) -> str:
+        """Where new machines and their volumes are made: the region kept by « prepare », moved when Fly.io closes it."""
+        return open_region(self.config("region", DEFAULT_REGION)) or DEFAULT_REGION
+
+    def region_closing(self) -> str:
+        """The region kept by « prepare » when Fly.io is closing it (new machines go to region() instead), or ""."""
+        kept = self.config("region", DEFAULT_REGION).strip().lower()
+        return kept if kept in CLOSING_REGIONS else ""
+
+    def prepare_async(self, org: str = "", region: str = "") -> dict:
         """Starts « prepare » in the background (the image build takes minutes); the status shows its progress."""
         import threading
         if self._job.get("state") == "preparing":
@@ -268,8 +300,12 @@ class Sandboxes:
         threading.Thread(target=go, daemon=True).start()
         return self.status()
 
-    def prepare(self, org: str = "", region: str = "yyz") -> dict:
-        """Once: the app for sandboxes in the organisation, and our image built by Fly into its private registry."""
+    def prepare(self, org: str = "", region: str = "") -> dict:
+        """Once: the app for sandboxes in the organisation, and our image built by Fly into its private registry.
+        No region given: the one in use stays. A region Fly.io is closing is replaced by where it moves it."""
+        region = open_region(region) or self.region()
+        if not re.fullmatch(r"[a-z]{3}", region):
+            raise ValueError("a Fly.io region is three letters, like iad")
         if not self.fly.available():
             raise ValueError("Fly.io is not ready: paste the Fly token in Keys (and flyctl must be installed)")
         if not org:
@@ -417,7 +453,7 @@ class Sandboxes:
                 rc, out = self.fly.run("volumes", "create", "data", "--app", app, "--region", st["region"], "--size",
                                        str(int(volume_gb)), "--yes", timeout=300)
                 if rc != 0:
-                    raise ValueError("could not create its volume: " + out[-200:])
+                    raise ValueError("could not create its volume: " + out[-200:] + region_hint(out, st["region"]))
                 more += ["--volume", "data:/data"]
             if kind == "online":
                 more += ["--restart", "always"]   # a service: Fly starts it again
@@ -699,7 +735,7 @@ class Sandboxes:
 
     def sizes(self) -> dict:
         """The sizes to choose from, each with what it costs, the one chosen, and the region with its price caveat."""
-        region = self.config("region", "yyz")
+        region, closing = self.region(), self.region_closing()
         rows = []
         for s in SIZES:
             hour = s["month"] / HOURS_PER_MONTH
@@ -707,8 +743,12 @@ class Sandboxes:
         return {"sizes": rows, "chosen": self.config("size", DEFAULT_SIZE), "region": region,
                 "cheapest_region": region in CHEAPEST_REGIONS, "paused_per_month": round(STOPPED_GB_MONTH * IMAGE_GB, 2),
                 "source": PRICE_SOURCE,
-                "region_note": "" if region in CHEAPEST_REGIONS else
-                f"Fly.io's prices vary by region and its page gives only those of iad and ewr, its cheapest: in {region} these are floors."}
+                "region_closing": closing,
+                "region_note": " ".join(x for x in (
+                    f"Fly.io is closing {closing}: new machines go to {region}; those in {closing} stay there until moved "
+                    f"({REGIONS_SOURCE})." if closing else "",
+                    "" if region in CHEAPEST_REGIONS else
+                    f"Fly.io's prices vary by region and its page gives only those of iad and ewr, its cheapest: in {region} these are floors.") if x)}
 
     def choose_size(self, size: str) -> dict:
         if size not in PRICES:
