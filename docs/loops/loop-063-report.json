@@ -1,0 +1,119 @@
+{
+ "schemaVersion": "loop0.report/1",
+ "projectId": "agent-manager-gd",
+ "loopId": "loop-063",
+ "summary": "Local main (aae331a, a268bea) merged into the candidate branch, CHANGELOG kept line for line. What runs is now provable: the engine, each MCP server and the app measure their files at start and check them against their commit (or, for an export, against the digest BUILD.json recorded): same, differs or unknown, never a commit read later from disk. tools/update_check.py reads tmux, /proc, /health, the tunnels and the reflog, reconciles sessions and MCP servers, plans with real pids or refuses, and compares after. docs/UPDATE.md is the exact runbook. An isolated engine restart keeps every session and pane; main's MCP server works with the new engine. The gate found and fixed a cloud image label that could repeat and three test faults. Full suite 393 OK (1 skipped), headless 220/220, candidate build checked.",
+ "delivered": [
+  "2de18bd: local main merged into the branch; only CHANGELOG conflicted; every line of both sides kept (checked by script).",
+  "engine/provenance.py: capture at start (digest of engine/*.py or app files, CR ignored), complete aside (git HEAD, describe, verify against the commit's blobs without filters, hooks or fsmonitor); export: BUILD.json with engine_sha256/app_sha256, « same as build »; records in <home>/provenance, removed at exit.",
+  "Engine: /health carries build (kind, version, commit, verified, pid, start); owner GET /provenance (engine, app, MCP records with alive check) and POST /provenance/app (checked against the commit).",
+  "MCP servers (mcp_agents.py) write mcp-<pid>.json with their session or client, without delaying the protocol.",
+  "App: AppProvenance.measure() first thing in _ready (digest in GDScript, commit read from .git files incl. a worktree's WSL gitdir on Windows); reported to the engine; ⌂ Setup › What is running card (drawn, shapes per state, a band when app and engine differ, screen-reader name).",
+  "tools/update_check.py: read-only inventory (tmux sessions, panes, pids, server pid; engines on the port; every MCP server and where it hangs; tunnels by listening socket); reconcile; refusals (several engines, another folder, no tmux server, no /health); plan with the real pids; --save/--compare (waits up to 60 s for a measuring engine); redacts key-like text; no apply.",
+  "docs/UPDATE.md runbook; docs/loops/gate-055-063.md; CHANGELOG, README link, E2E-33 and UI-63 rows.",
+  "tools/build_release.sh writes BUILD.json; tools/release.sh checks it names the released commit, clean.",
+  "Gate fixes: cloud image labels get a random part (two builds in one second or after the WSL clock stepped back shared one); test_loop56b plain git with closed stdin and a time limit (hung 16 min on an open stdin); test_engine working-shell test on the monotonic clock with a 12 s program.",
+  "Candidate build dist/AgentManagerGD-0.63.0-alpha-candidate-win64.zip (worktree, not committed): 60 entries, BUILD.json 0a17ad4 clean, no personal path or key, export engine « same as build »."
+ ],
+ "changedFiles": [
+  "CHANGELOG.md",
+  "README.md",
+  "engine/provenance.py",
+  "engine/api.py",
+  "engine/__main__.py",
+  "engine/mcp_agents.py",
+  "engine/sandboxes.py",
+  "app/modules/provenance/app_provenance.gd",
+  "app/modules/provenance/provenance_card.gd",
+  "app/scripts/main.gd",
+  "app/tools_provenance.gd",
+  "app/tools_setup_check.gd",
+  "app/tools_showcase.gd",
+  "tools/update_check.py",
+  "tools/build_release.sh",
+  "tools/release.sh",
+  "tests/python/test_loop63.py",
+  "tests/python/test_loop56b.py",
+  "tests/python/test_engine.py",
+  "docs/UPDATE.md",
+  "docs/E2E-VALIDATION.md",
+  "docs/loops/loop-063-mission.md",
+  "docs/loops/loop-063-report.json",
+  "docs/loops/gate-055-063.md",
+  "docs/loops/loop-063/what-is-running.webp",
+  "docs/loops/loop-063/what-is-running-mismatch.webp"
+ ],
+ "decisions": [
+  "Provenance proof: a digest of the files at start checked against the commit's blobs (export: against BUILD.json's digest) (assumed)",
+  "update_check has no apply mode; it plans and refuses ambiguity (assumed, owner's rule)",
+  "Release number 0.63.0-alpha, not 0.62.0-alpha: the release skill's 0.<highest loop>.0-alpha (proposed, owner decides)",
+  "Integration: git merge --ff-only of the branch into main through push-main (proposed, owner decides)",
+  "An exported app cannot hash its packed scripts: « unknown », said as such (assumed)"
+ ],
+ "tests": [
+  {
+   "command": "python3 -m unittest discover -s tests/python -t . (final, at 0a17ad4)",
+   "result": "passed",
+   "notes": "Ran 393 tests in 553 s, OK (skipped=1). Earlier runs today: run 1 one failure (working-shell timing), run 2 six (restart test record race; sandbox_carrier under load 12–14, 3/3 alone), run 3 one (image label repeated) after a 16-minute hang (planted-git test on an open stdin), run 4 at a095418 OK, run 5 one (compare read a measuring engine); each cause fixed or explained in gate-055-063.md."
+  },
+  {
+   "command": "godot --headless --path app --script res://tools_setup_check.gd",
+   "result": "passed",
+   "notes": "220 passed, 0 failed (10 new provenance and what-is-running cases)"
+  },
+  {
+   "command": "python3 -m unittest tests.python.test_loop63 (3 runs alone; the restart test 4 in parallel)",
+   "result": "passed",
+   "notes": "15 tests each run; isolated engine SIGTERM then new engine: 3 sessions and pane pids kept, old screen kept, new engine drives the pane, --compare all PASS; main's mcp_agents.py against this engine OK"
+  },
+  {
+   "command": "python3 -m unittest tests.python.test_sandboxes (3 runs) and tests.python.test_sandbox_carrier (3 runs)",
+   "result": "passed",
+   "notes": "43 and 34 tests each run"
+  },
+  {
+   "command": "Windows Godot 4.7.2 --headless --script res://tools_provenance.gd on the worktree",
+   "result": "passed",
+   "notes": "commit 808ee0e read through the worktree's WSL gitdir; digest equal to Python's"
+  },
+  {
+   "command": "python3 tools/update_check.py on the real install (read only, 2026-12-28 13:03)",
+   "result": "passed",
+   "notes": "35 sessions, 35 panes, server pid 1004; engine 2692293 no record (reflog hint aae331a); 31 MCP servers = 30 in sessions + 1 tunnel; 5 sessions without one; tunnels ready; plan exit 0"
+  },
+  {
+   "command": "tools/showcase.sh loop63-provenance (private display, isolated engine)",
+   "result": "passed",
+   "notes": "docs/loops/loop-063/what-is-running*.webp; app and engine same as commit"
+  },
+  {
+   "command": "tools/build_release.sh 0.63.0-alpha-candidate + archive check",
+   "result": "passed",
+   "notes": "60 entries, all required files, BUILD.json 0a17ad4 clean, no personal path or key-like string; sha256 2986bac0…; tools/release.sh itself not run (it needs GitHub's main to be this commit)"
+  },
+  {
+   "command": "E2E-33 and UI-63 on the real install (update, restart, compare)",
+   "result": "not_run",
+   "notes": "the owner's restart, after merge and push-main"
+  },
+  {
+   "command": "The exported app run",
+   "result": "not_run",
+   "notes": "it would connect to the owner's real engine on 8790"
+  }
+ ],
+ "blockers": [],
+ "remainingWork": [
+  "E2E-33 and UI-63 on the real install, at the owner's update (docs/UPDATE.md).",
+  "E2E-24..32 through ChatGPT and with the real MCP Tunnel Manager; UI-60..62 with real sessions (carried over).",
+  "The ChatGPT tunnel's MCP server keeps its old code until the owner restarts the tunnel; its client tools were not tested against the new engine.",
+  "Timing tests still sensitive to heavy load (sandbox_carrier); none failed alone."
+ ],
+ "recommendedNextSteps": [
+  "Owner review of the branch and gate-055-063.md; confirm or change the proposed decisions (0.63.0-alpha, --ff-only).",
+  "With the owner's OK: git merge --ff-only into main, push-main, then the restart of docs/UPDATE.md with update_check --save/--compare.",
+  "Release 0.63.0-alpha through the release workflow after push-main, if the owner wants one."
+ ],
+ "reportedAt": "2026-12-28",
+ "submittedBy": "Claude Code session 5519f5b2"
+}

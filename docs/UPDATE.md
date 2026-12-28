@@ -31,7 +31,9 @@ Each one measures what it loaded when it starts, never later from the disk:
 | MCP servers | `<data>/provenance/mcp-<pid>.json`, and the same card | one record per server still running |
 
 `verified` is « same as commit » only when the files read at start are exactly that commit's (a digest of
-`engine/*.py`, or of `app/**/*.gd`, `*.tscn` and `project.godot`, computed again from git's own blobs). An engine or
+`engine/*.py`, or of `app/**/*.gd`, `*.tscn` and `project.godot`, computed again from git's own blobs). A release build has no git: its engine says « same as build » when its files
+match the digest `BUILD.json` recorded at build time; its app cannot hash its packed scripts and says « unknown » for
+that, with the version and commit `BUILD.json` names. An engine or
 MCP server started before Loop 63 writes no record: its code is **unknown**. `tools/update_check.py` then shows the
 commit the checkout was on when it started, read from the reflog, and calls it a hint, not a proof.
 
