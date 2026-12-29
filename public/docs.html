@@ -169,18 +169,13 @@
           are kept; restart a session afterwards and it resumes.</p>
 
         <h3 id="what-is-running">What is running, and updating without losing a session (Loop 63)</h3>
-        <p>Under the setup check, <b>What is running</b> shows the app, the engine and the MCP servers, each as it
-          measured itself when it started: source or export, version, commit, and <b>same as commit</b> only when the
-          files it loaded are exactly that commit's. A release build compares itself with the digest its
-          <code>BUILD.json</code> recorded. <b>unknown</b> when a program was not measured (one started before this
-          version), never a commit read later from the disk. A band says so when the app and the engine run different
-          commits. The engine's <code>/health</code> carries its <code>build</code>.</p>
-        <p>To update without losing a session: <code>python3 tools/update_check.py</code> reads the tmux sessions with
-          their panes and processes, the engine, every MCP server and where it hangs, and the tunnels' health; it plans
-          the restart with the real process ids, or refuses when something is ambiguous, and runs nothing.
-          <code>--save</code> keeps that picture, <code>--compare</code> says afterwards what survived. Restarting the
-          engine leaves tmux, the sessions and the tunnels running. The exact steps, for Windows with WSL, and how to
-          go back: <a href="https://github.com/sonixz/agent-manager-gd/blob/main/docs/UPDATE.md" rel="noopener">docs/UPDATE.md</a>.</p>
+        <p>Under the setup check, <b>What is running</b> shows the app, the engine and the MCP servers as each
+          measured itself at start: source or export, version, commit, and <b>same as commit</b> only when the files
+          it loaded are exactly that commit's (a release build: the digest its <code>BUILD.json</code> recorded).
+          <b>unknown</b> when not measured, never a guess. A band says so when the app and the engine differ.</p>
+        <p>To update without losing a session, <code>tools/update_check.py</code> lists the sessions, panes, engine,
+          MCP servers and tunnels, plans the restart or refuses, and runs nothing; <code>--compare</code> says what
+          survived. The steps: <a href="https://github.com/sonixz/agent-manager-gd/blob/main/docs/UPDATE.md" rel="noopener">docs/UPDATE.md</a>.</p>
 
         <h2 id="concepts">How it fits together</h2>
         <div class="arch">
@@ -244,9 +239,8 @@
           resize it. Search every word, filter with counts, sort four ways, mark favourites (★ or <kbd>F</kbd>); closed
           sessions stay apart at the bottom, with Restore. These choices are kept in the app's settings on this
           computer; nothing is written to the engine.</p>
-        <p>Each row shows the session's activity as a colour and a shape, and its model, its loop and its MCP servers
-          when the app knows them; « — » when it does not, and « not reported » for an MCP server's health. Alerts are a
-          thin edge and a word, never a popup or a sound; ◌ stills the motion.</p>
+        <p>Each row shows its activity as a colour and a shape; its model, loop and MCP servers when known, « — »
+          when not. Alerts are a thin edge and a word, never a popup; ◌ stills the motion.</p>
 
         <h2 id="terminal">The terminal, copy and paste</h2>
         <p>The terminal is our own: <b>libghostty-vt</b> (Ghostty's terminal core) drawn by Godot, in JetBrains Mono with
@@ -319,13 +313,9 @@
 
         <h3 id="cleanup">⌫ Clean up: close many sessions, never delete (Loop 57)</h3>
         <p><b>⌫ Clean up</b>, above History, shows how idle your sessions really are (a chart by days: closable and
-          protected), then a plan that changes nothing: what it would close, what it leaves and why. Only then
-          <b>Close N sessions…</b>. Closing is a stop plus History: nothing is deleted, its Second Brain key is
-          revoked, and <b>Restore</b> brings the session back with a new one. A session used after the plan was made is
-          skipped. Never closed by a cleanup or a client: busy sessions, sessions running under it, services (tunnels,
-          Second Brain…), Remote Control unless included, uncommitted, unpushed or unmerged work, cloud machines, loans,
-          and the sessions you pin with <b>Keep</b> (the session's menu). Each decision is in
-          <code>audit/lifecycle.jsonl</code>.</p>
+          protected), then a plan that changes nothing, then <b>Close N sessions…</b>: a stop plus History, nothing
+          deleted, its Brain key revoked; <b>Restore</b> brings it back with a new one. Never closed: busy sessions,
+          services, uncommitted, unpushed or unmerged work, cloud machines, loans, and those you pin with <b>Keep</b>.</p>
 
         <h2 id="worktrees">A git branch per session</h2>
         <p>Tick <b>In its own git branch</b> in New session: the session works in a git worktree,
@@ -605,17 +595,10 @@
           permissions stay as they are. Trust only repositories whose content you trust: their settings, hooks and
           <code>.mcp.json</code> load without that question.</p>
         <h3 id="client-lifecycle">Closing sessions, and credentials by name (Loops 57–58)</h3>
-        <p>On a client's card, <b>lifecycle: off</b> (the default), <b>closes its sessions</b> or <b>closes its and
-          yours</b> gives it <code>close_session</code>, <code>restore_session</code>, <code>cleanup_plan</code> and
-          <code>cleanup_apply</code>, under the same protections as <a href="#cleanup">Clean up</a>; never another
-          client's sessions. A plan is valid ten minutes, for its maker only, and is applied only with its exact phrase.
-          <code>stop_session</code> on a session already ended says <code>already_stopped</code>.</p>
-        <p><b>Secrets it may give its sessions</b>, on the same card, lists your vault's secrets by name: tick the ones it
-          may give (none by default). <code>start_session</code> with <code>secrets</code> names them; the value goes
-          from your vault to the session at its start, never to the client. <code>session_credentials</code> says each
-          credential of a session configured or verified (its Second Brain key, each secret, stale after a change in
-          Keys, its repository's own SSH key, Remote Control, document, loop0); <code>rotate_brain_key</code> gives a
-          stopped session a new Brain key and revokes the old one at once.</p>
+        <p>A client's card: <b>lifecycle: off</b> (the default), <b>closes its sessions</b> or <b>closes its and
+          yours</b>, under the protections of <a href="#cleanup">Clean up</a>, never another client's sessions; and
+          <b>Secrets it may give its sessions</b>, by name, none by default: the value goes from your vault to the
+          session at its start, never to the client. The tools: <a href="https://github.com/sonixz/agent-manager-gd/blob/main/docs/MCP.md" rel="noopener">docs/MCP.md</a>.</p>
 
         <h3 id="client-lend">Lending it a session you already have</h3>
         <p><b>Lend a session…</b> in its card lists your Claude Code and Codex sessions in the repositories ticked for it,
@@ -903,14 +886,11 @@
           client's sessions get it when its card says so (<a href="#client-profile">what its sessions start with</a>).</p>
 
         <h2 id="tunnels">⇄ Tunnels (Loop 59)</h2>
-        <p><b>⇄ Tunnels</b>, in the top bar, shows the tunnels MCP Tunnel Manager knows: health, port, what each serves,
-          who runs it, where its key lives (by kind only) and its errors; the other tunnel clients running here are
-          shown, never adopted. Agent Manager reads and acts through the manager's own command line, with its refusals
-          (one instance only) and its audit. Start, stop and restart are offered only for a tunnel you tick (« may be
-          started and stopped here », none by default), with its name typed back; each act is also in
-          <code>audit/tunnels.jsonl</code>. The manager is found without any versioned path: your choice, a variable,
-          the PATH or a connected repository, and it must be yours and writable by no one else. No MCP tool reaches
-          tunnels. Details: <a href="https://github.com/sonixz/agent-manager-gd/blob/main/docs/TUNNELS.md" rel="noopener">docs/TUNNELS.md</a>.</p>
+        <p><b>⇄ Tunnels</b>, in the top bar, shows the tunnels MCP Tunnel Manager knows (health, port, what each
+          serves, errors, where its key lives by kind only) through the manager's own command line, with its refusals
+          and audit. Start, stop and restart only for a tunnel you tick (« may be started and stopped here », none by
+          default), its name typed back. No MCP tool reaches tunnels.
+          <a href="https://github.com/sonixz/agent-manager-gd/blob/main/docs/TUNNELS.md" rel="noopener">docs/TUNNELS.md</a>.</p>
 
         <h2 id="sandboxes">Cloud machines and costs</h2>
         <p><b>☁ Cloud</b>, in the top bar, holds every cloud machine (ours, on Fly.io), the sandboxes and the machines
@@ -1116,10 +1096,9 @@
           Remote Control: the owner saw Claude Code's confirmation in that session's terminal; Agent Manager cannot see
           claude.ai, so it still says « unverified ». The plan to check them, step by step, with the results kept apart by kind of
           evidence: <a href="https://github.com/sonixz/agent-manager-gd/blob/main/docs/E2E-VALIDATION.md" rel="noopener">docs/E2E-VALIDATION.md</a>.</p>
-        <p>Loops 55 to 63 (December 2026) are tested with stand-ins, in a private tmux on a private engine, and their
-          screens captured from the real app with synthetic sessions. <b>Not verified for real yet</b>: closing, restoring
-          and cleaning up, credentials and governed terminals through ChatGPT; ⇄ Tunnels with the real manager; the
-          Session Explorer with real sessions; What is running and an engine restart on the owner's own install.</p>
+        <p><b>Not verified for real yet</b> (Loops 55–63, tested with stand-ins and captured with synthetic sessions):
+          the client tools through ChatGPT, ⇄ Tunnels with the real manager, the Explorer with real sessions, an engine
+          restart on the owner's install.</p>
       </article>
     </div>
   </main>
