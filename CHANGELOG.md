@@ -5,8 +5,8 @@ Newest first.
 
 ## Unreleased: alpha
 
-### What is running, and updating without losing a session (Loop 63, on its branch)
-- ⌂ Setup › **What is running**: the app, the engine and the MCP servers, each as it measured itself when it started
+### What is running, and updating without losing a session (Loop 63)
+- The setup page (**WSL** in the top bar; **Computer** on Linux) › **What is running**: the app, the engine and the MCP servers, each as it measured itself when it started
   (source or export, version, commit, and « same as commit » only when the files it loaded are exactly that commit's).
   « unknown » when it was not measured; a band when the app and the engine run different commits. The engine's
   `/health` carries its build; release builds carry `BUILD.json`, and `tools/release.sh` checks it.
@@ -26,19 +26,19 @@ Newest first.
 - When Fly.io refuses a region this table does not know yet, the message says so and how to choose another.
 - Not done here: a region chooser in the interface, and moving the machines that are still in a closing region.
 
-### Session Explorer: supervision, only what is known (Loop 62, on its branch)
+### Session Explorer: supervision, only what is known (Loop 62)
 - Each session's activity as a colour and a shape; its model, its loop and its MCP servers when known, « — » when not
   (MCP health: « not reported »). Alerts are a thin edge and a word, never a popup or a sound; ◌ stills the motion.
 
-### Session Explorer: search, filters, sort, favourites, archives (Loop 61, on its branch)
+### Session Explorer: search, filters, sort, favourites, archives (Loop 61)
 - Search every word, filters with counts, four sorts, favourites (★ or F), closed sessions apart at the bottom with
   Restore. Everything is remembered in the app's settings on this computer; nothing is written to the engine.
 
-### Session Explorer: a dense left panel by repository (Loop 60, on its branch)
+### Session Explorer: a dense left panel by repository (Loop 60)
 - Groups | Explorer above the list: the Explorer groups sessions by repository (folding), in standard, compact or
   ultra-compact rows, drawn so fifty or five hundred cost the same. The left column can be resized (drag its edge).
 
-### ⇄ Tunnels: MCP Tunnel Manager inside Agent Manager (Loop 59, on its branch)
+### ⇄ Tunnels: MCP Tunnel Manager inside Agent Manager (Loop 59)
 - A new page shows the tunnels MCP Tunnel Manager knows: health, port, what each serves, who runs it, where its key
   lives (by kind only), errors; the other tunnel-clients running here are shown, never adopted.
 - Start, stop and restart only for a managed tunnel you tick, the name typed back; the manager's own command does it,
@@ -46,7 +46,7 @@ Newest first.
 - The manager is found without any versioned path (your choice, a variable, the PATH, a connected repository).
   No MCP tool reaches tunnels. See docs/TUNNELS.md.
 
-### Credentials by name, configured or verified (Loop 58, on its branch)
+### Credentials by name, configured or verified (Loop 58)
 - A client's card lists your vault's secrets by name: tick the ones it may give its sessions (none by default).
   `start_session` with `secrets` gives them by name; the value goes from your vault to the session at its start,
   never through MCP.
@@ -55,7 +55,7 @@ Newest first.
   `stale`. `rotate_brain_key`: a new Brain key for a stopped session, the old one revoked at once.
 - Restoring a closed session answers with what it came back with (a new Brain key, configured).
 
-### Sessions' lifecycle: close, restore, clean up, never delete (Loop 57, on its branch)
+### Sessions' lifecycle: close, restore, clean up, never delete (Loop 57)
 - **History › Clean up**: how idle your sessions really are (a chart by days, closable and protected), a plan that
   changes nothing (what it would close, what it leaves and why), then « Close N sessions… ». Closing = stop + History:
   nothing is deleted, Restore brings a session back (with a new Second Brain key).
@@ -67,7 +67,7 @@ Newest first.
   with each session's real last activity and protections. `stop_session` on an ended session now says
   `already_stopped` instead of an error. Every decision in `audit/lifecycle.jsonl`.
 
-### Loops 55 and 56 together, and git that runs none of the repository's programs (Loop 56a, on its branch)
+### Loops 55 and 56 together, and git that runs none of the repository's programs (Loop 56a)
 - Loops 55 and 56 now live on one branch from main, both whole.
 - The diff review, a worktree's status, finishing a session, Repos and the trust check run git with the repository's
   fsmonitor, hooks, filters, external diff, textconv and pager turned off, and without inherited `GIT_*` variables:
@@ -76,7 +76,7 @@ Newest first.
 - Claude Code's trust: a folder that only points at a ticked repository with a `.git` file is refused; a real
   worktree (listed by the repository) is still covered.
 
-### Governed terminals for clients you allow (Loop 56, on its branch)
+### Governed terminals for clients you allow (Loop 56)
 - A client whose card says « opens terminals » (off by default) can open a **governed terminal** in a repository you
   opened to terminals, run the programs you allowlisted (MCP Tunnel Manager's dashboard, for one), read its screen,
   press keys in it and stop it, without Claude Code or Codex: `start_terminal`, `terminal_run`, `terminal_keys`,

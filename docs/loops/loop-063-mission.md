@@ -43,7 +43,7 @@ Bring local main into the candidate branch, make what runs provable (app, engine
 ## Experience
 - Before an update, one command shows every session with its panes and pids, and the plan with the real engine pid — nothing to look up by hand.
 - After the update, one command says PASS or FAIL for each thing that had to survive.
-- ⌂ Setup shows what the app and the engine really run, and says « unknown » instead of guessing.
+- The setup page (WSL button) shows what the app and the engine really run, and says « unknown » instead of guessing.
 
 ## Loop contract
 Follow `LOOP.md`: Mission → Discover → Plan → Build → Validate → Document → Report.

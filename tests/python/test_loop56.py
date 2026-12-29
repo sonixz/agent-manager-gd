@@ -43,7 +43,7 @@ import os, sys
 print("ARGS=" + "|".join(sys.argv[1:]))
 print("CWD=" + os.getcwd())
 print("LEAKED=" + ",".join(sorted(k for k in os.environ if k in ("AGMGD_PORT", "AGMGD_HOME", "SECRET_THING", "GIT_SSH_COMMAND", "SSH_AUTH_SOCK"))))
-print("token sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123")
+print("token sk-" + "ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123")   # a fake key, built so no key-shaped text sits here
 """
 FAIL = "#!/usr/bin/env python3\nimport sys\nprint('about to fail')\nsys.exit(3)\n"
 SLEEPY = "#!/usr/bin/env python3\nimport time\nprint('sleeping', flush=True)\ntime.sleep(120)\n"

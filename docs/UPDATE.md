@@ -26,8 +26,8 @@ Each one measures what it loaded when it starts, never later from the disk:
 
 | Part | Where it says it | What it says |
 | --- | --- | --- |
-| Engine | `GET /health` → `build`, and ⌂ Setup › What is running | kind (source or export), version (`git describe`), commit, verified |
-| App | ⌂ Setup › What is running (the engine checks the app's report) | the same; the app reads its commit from `.git`, its files' digest at start |
+| Engine | `GET /health` → `build`, and setup page (WSL button) › What is running | kind (source or export), version (`git describe`), commit, verified |
+| App | setup page (WSL button) › What is running (the engine checks the app's report) | the same; the app reads its commit from `.git`, its files' digest at start |
 | MCP servers | `<data>/provenance/mcp-<pid>.json`, and the same card | one record per server still running |
 
 `verified` is « same as commit » only when the files read at start are exactly that commit's (a digest of
@@ -86,7 +86,7 @@ started itself stops with it). From source, the app is opened with (as it ran on
 & "C:\Users\pyfor\dust\qa-win\Godot_v4.7.2-stable_win64.exe" --path "C:\git-2026\agent-manager-gd\app"
 ```
 
-A release build: the Start menu entry « Agent Manager GD ». ⌂ Setup › What is running then shows the new app; if the
+A release build: the Start menu entry « Agent Manager GD ». setup page (WSL button) › What is running then shows the new app; if the
 engine is older, a band says « The app and the engine run different commits ».
 
 ## Restart the engine (and the app)
