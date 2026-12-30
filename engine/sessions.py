@@ -10,6 +10,7 @@ import time
 import uuid
 import subprocess
 import shutil
+from functools import wraps
 
 from .store import Store
 from .tmux import CONF, PREFIX, Tmux
@@ -161,12 +162,24 @@ def _after(ours: tuple, hs: dict, margin: float = 0.0, hook_first: bool = False)
     return b > a + margin if hook_first else a > b
 
 
+def one_start(fn):
+    """Loop 64: one start or stop at a time for a session, whoever asks (Resume, Restart, restart_session,
+    resume_session, Stop, Archive): the state is looked at and the terminal opened or closed under the same lock, so
+    two calls never open or cut the same one, and a stop is never seen before its note is written."""
+    @wraps(fn)
+    def held(self, sid: str, *a, **kw):
+        with self.start_lock(sid):
+            return fn(self, sid, *a, **kw)
+    return held
+
+
 class Sessions:
     def __init__(self, store: Store, tmux: Tmux, home: str = "", brain=None):
         from .orchestra import Orchestra
         self.orchestra = Orchestra(home or os.path.dirname(os.path.dirname(store.path)))
         self._wrapping: dict = {}  # per engine (the class-level dict was shared by every instance in one process)
         self._pending_level: dict[str, bool] = {}  # session id -> a new level waits for the end of its turn (Loop 27)
+        self._start_locks: dict[str, threading.RLock] = {}   # session id -> who starts it now (Loop 64)
         self._questions: dict[str, dict] = {}  # session id -> its pending question for the owner (ask_owner, finish_session)
         self._revived: dict[str, dict] = {}    # session id -> which session brought it back (restart_session), and when
         self._conv_seen: dict[tuple, float] = {}  # (session id, conversation) -> when « seen now » was last written
@@ -193,6 +206,8 @@ class Sessions:
         self.terminal = Terminals(self)        # Loop 56: governed terminals for clients the owner allows
         from .lifecycle import Lifecycle
         self.lifecycle = Lifecycle(self)       # Loop 57: close, restore, cleanup plan/apply, real last activity
+        from .recovery import Recovery
+        self.recovery = Recovery(self)         # Loop 64: resume_session, checked before and after
         from .credentials import Credentials
         self.credentials = Credentials(self)   # Loop 58: credentials by reference, configured vs verified, rotation
         from .tunnels import Tunnels
@@ -210,6 +225,9 @@ class Sessions:
         self._tickets_lock = threading.Lock()
         from .sandboxes import Sandboxes
         self.sandboxes = Sandboxes(store.path, self.home, self.keys_store)
+
+    def start_lock(self, sid: str):
+        return self._start_locks.setdefault(sid, threading.RLock())
 
     # ---------------------------------------------------------------- launching
     def repo_note(self, rec: dict) -> str:
@@ -1934,6 +1952,7 @@ class Sessions:
         """The terminal of a sandbox session: its first session's, or an added one's (Loop 40)."""
         return [sys.executable or "python3", SANDBOX_ATTACH, sb["id"]] + ([] if sb.get("first", True) else [sid])
 
+    @one_start
     def restart(self, sid: str) -> dict:
         """Starts the tool again in the same session (fresh conversation); recreates the tmux session if it is gone."""
         self._revived.pop(sid, None)   # started again by the owner: no longer « brought back by » a session
@@ -2036,6 +2055,7 @@ class Sessions:
         text = "".join(c for c in str(text or "") if c == " " or (ord(c) >= 32 and ord(c) != 127)).strip()
         return text[:300]
 
+    @one_start
     def _stop_recorded(self, sid: str, by: str, by_name: str, reason: str) -> dict:
         """Ends the session's terminal after writing down what it was doing (masked: what a client may read)."""
         from .mcp_clients import mask
@@ -2090,6 +2110,7 @@ class Sessions:
         if (self.store.get(sid) or {}).get("stopped_at"):
             self.store.update(sid, stopped_at=0, stopped_by="", stopped_by_name="", stop_reason="", final_state="")
 
+    @one_start
     def remove(self, sid: str) -> None:
         rec = self.store.get(sid) or {}
         sb = self.sandboxes.by_session(sid)
@@ -2491,6 +2512,7 @@ class Sessions:
         else:
             self.tmux.respawn(d["tmux"], d["cwd"], cmd)
 
+    @one_start
     def resume(self, sid: str, conversation: str = "") -> dict:
         """Starts the session again on its own conversation (the latest one unless told), so no context is lost."""
         self._revived.pop(sid, None)
@@ -2508,6 +2530,7 @@ class Sessions:
         self._launch(d, self.command_for(d, "resume", conv))
         return self.get(sid)
 
+    @one_start
     def revive(self, sid: str, by: str, fresh: bool = False) -> dict:
         """restart_session (MCP): another session brings back one that has ended, any session, the owner's too.
         The owner keeps control (owner, 2026-11-16: « ok pour l'outil restart_session pour toutes les sessions. Mais
@@ -2602,6 +2625,7 @@ class Sessions:
             raise ValueError("this session has a cloud sandbox: destroy the sandbox first (it shows the work not pushed), "
                              "then archive or wrap up")
 
+    @one_start
     def archive(self, sid: str) -> dict:
         """Out of the way but never forgotten: the record and every conversation id stay (History)."""
         self.get(sid)

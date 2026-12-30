@@ -5,6 +5,16 @@ Newest first.
 
 ## Unreleased: alpha
 
+### Sessions back after a crash, one call each (Loop 64, on its branch)
+- When WSL or tmux dies, a client you allow (Lifecycle on its card, off by default) can bring a session back with
+  `resume_session`: the same session, folder, branch, worktree and profile, on its own Claude Code or Codex conversation.
+  `check_only` says first whether it would work, and changes nothing.
+- It never pretends: without the agent's own log of the conversation it refuses and says why. A new conversation that
+  reads the Second Brain and git is a separate choice, asked for by name, and it is told that it is new.
+- A start that fails is undone; a session that runs is never touched; two starts at once open one terminal, in the app
+  as well.
+- [docs/RECOVERY.md](docs/RECOVERY.md): what to do after a crash.
+
 ### What is running, and updating without losing a session (Loop 63)
 - The setup page (**WSL** in the top bar; **Computer** on Linux) › **What is running**: the app, the engine and the MCP servers, each as it measured itself when it started
   (source or export, version, commit, and « same as commit » only when the files it loaded are exactly that commit's).

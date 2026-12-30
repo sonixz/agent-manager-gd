@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import provenance
+from .recovery import Refused
 from .sessions import TOOLS, Sessions
 
 VERSION = "0.1.0"
@@ -825,6 +826,10 @@ def make_handler(sessions: Sessions, token: str):
                             return self._reply(200, sessions.lifecycle.close(sid, client, str(b.get("reason", "")),
                                                                              bool(b.get("include_remote_control"))))
                         return self._reply(200, sessions.lifecycle.restore(sid, client, bool(b.get("start")), bool(b.get("fresh"))))
+                    if method == "POST" and action == "resume" and drive:   # Loop 64: after a crash, checked before and after
+                        b = self._body()
+                        return self._reply(200, sessions.recovery.resume(sid, client, str(b.get("mode") or "native"),
+                                                                         b.get("check_only") is True))
                     if method == "POST" and action == "send":
                         if sessions.client_owns(client, sid).get("tool") == "terminal":   # Loop 56
                             raise ValueError("a governed terminal takes commands with terminal_run and keys with terminal_keys")
@@ -834,6 +839,8 @@ def make_handler(sessions: Sessions, token: str):
                                    {"error": "not found" if drive or method == "GET" else "this client may only read (level read)"})
             except KeyError:
                 return self._reply(404, {"error": "no such session"})
+            except Refused as e:   # Loop 64: a code, what it means, what to do
+                return self._reply(e.status, e.body())
             except PermissionError as e:
                 return self._reply(403, {"error": str(e)})
             except (ValueError, json.JSONDecodeError) as e:

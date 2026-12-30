@@ -73,6 +73,11 @@ Nothing in this plan opens a port, changes a tunnel, or touches another reposito
 | E2E-32 | Tunnels driven (Loop 59) | tick a managed test tunnel, restart it, name typed back; try an unticked or watched one | done through the manager, audited; refused with why; never a second instance | `test_loop59 Acting` (stand-in) |
 | E2E-30 | Brain key rotation and restore (Loop 58) | `rotate_brain_key` running, then stopped; close and restore | refused while running; rotated (old revoked); restored with a new key, configured | `BrainKey` |
 | E2E-27 | Protections (Loop 57) | a busy session, a service, Remote Control, a dirty or unpushed folder, a kept one | `close_session` refused, each reason named | `Protections` |
+| E2E-34 | Resume refused while lifecycle is off (Loop 64) | ChatGPT calls `resume_session` with `check_only: true`, then without, on a throw-away session of its own that is stopped | both `lifecycle_off` with why; still stopped; one « refused » line each in `audit/lifecycle.jsonl` | `test_loop64 Refusals.test_access` |
+| E2E-35 | Claude Code resumed (Loop 64) | a throw-away Claude Code session of ChatGPT's in a worktree, told a word to remember; the owner sets « closes its sessions » and stops it; `check_only`, `resume_session`, then ask for the word | `ready`; `resumed`, `continuity: verified`, `kept` all true; it knows the word; again: `already_active` | `test_claude_code_comes_back…` (stand-in) |
+| E2E-36 | Codex resumed (Loop 64) | the same with Codex | `resumed`, `unverified`, then `verified` after its next turn; it knows the word | `test_codex_comes_back…` (stand-in) |
+| E2E-37 | No conversation to resume (Loop 64) | a throw-away session stopped before anything was said; `resume_session`, then `mode: contextual` | `native_unavailable`, nothing started; then `resumed_contextual`, and the agent says it is new | `NoNativeWay` |
+| E2E-38 | After a real crash (Loop 64) | not provoked: at the next real WSL crash, on one session the owner picks, `check_only` then `resume_session` | as E2E-35; the other sessions stay `missing` until asked | `AfterACrash` (tmux killed with SIGKILL, isolated) |
 
 E2E-13 creates a second repository: run it only if the owner wants the resume tested for real; the automated test
 covers the rule.
@@ -106,6 +111,8 @@ Fill one line per check, with its kind of evidence. A check is « passed » only
 | E2E-31, E2E-32 with the real manager | not run | — | after merge, engine restart; E2E-32 only on a test tunnel the owner chooses, never an active one without their OK | — |
 | E2E-28 to E2E-30 through ChatGPT | not run | — | after merge, engine restart and the owner ticking a secret on ChatGPT's card | — |
 | E2E-24 to E2E-27 through ChatGPT | not run | — | after merge, engine restart and the owner choosing Lifecycle on ChatGPT's card | — |
+| E2E-34 to E2E-38 | automated on an isolated tmux, engine and data | `test_loop64` (stand-ins of Claude Code and Codex) | see `docs/loops/loop-064-report.json` | 2026-12-30 |
+| E2E-34 to E2E-37 through ChatGPT, E2E-38 for real | not run | — | after merge and engine restart, with the owner's OK for each, on throw-away sessions ([RECOVERY.md](RECOVERY.md), « Trying it for real ») | — |
 
 E2E-10 to E2E-12 count for the strict launch and real MCP use, **not** for a provisioned repository: they must be run
 again there.

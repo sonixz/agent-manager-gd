@@ -10,17 +10,20 @@ from __future__ import annotations
 import glob
 import json
 import os
+import re
 from collections import defaultdict
 
 _cache: dict = {}
 
 
 def _claude_dir() -> str:
-    return os.environ.get("AGMGD_CLAUDE_DIR") or os.path.expanduser("~/.claude/projects")
+    return os.environ.get("AGMGD_CLAUDE_DIR") or os.path.join(
+        os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "projects")
 
 
 def _codex_dir() -> str:
-    return os.environ.get("AGMGD_CODEX_DIR") or os.path.expanduser("~/.codex/sessions")
+    return os.environ.get("AGMGD_CODEX_DIR") or os.path.join(
+        os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "sessions")
 
 
 def _cached(path: str, reader):
@@ -90,16 +93,46 @@ def _read_codex(path: str) -> dict:
     return {"days": {day: row}, "models": {}}
 
 
-def conversation_usage(tool: str, conversation: str) -> dict | None:
+def _conversation_files(tool: str, conversation: str) -> list[str]:
     if not conversation:
-        return None
+        return []
+    c = glob.escape(conversation)
     if tool == "claude":
-        files = glob.glob(os.path.join(_claude_dir(), "*", conversation + ".jsonl"))
-        return _cached(files[0], _read_claude) if files else None
+        return glob.glob(os.path.join(_claude_dir(), "*", c + ".jsonl"))
     if tool == "codex":
-        files = glob.glob(os.path.join(_codex_dir(), "**", f"rollout-*{conversation}.jsonl"), recursive=True)
-        return _cached(files[0], _read_codex) if files else None
-    return None
+        return glob.glob(os.path.join(_codex_dir(), "**", f"rollout-*{c}.jsonl"), recursive=True)
+    return []
+
+
+def conversation_file(tool: str, conversation: str) -> str:
+    """The agent's own log of a conversation, or ""."""
+    return next(iter(_conversation_files(tool, conversation)), "")
+
+
+def conversation_in(tool: str, conversation: str, folder: str) -> str:
+    """Loop 64: whether the agent can resume this conversation from this folder: here, elsewhere or missing. Claude
+    Code keeps a log under its folder's name (every other character than a letter or a digit is a dash) and looks for it
+    there only; Codex writes the conversation's id and folder on its log's first line. No message is read."""
+    files = [f for f in _conversation_files(tool, conversation) if os.path.getsize(f) > 0]
+    folders = {os.path.abspath(folder), os.path.realpath(folder)}
+    for f in files:
+        if tool == "claude":
+            if os.path.basename(os.path.dirname(f)) in {re.sub(r"[^A-Za-z0-9]", "-", x) for x in folders}:
+                return "here"
+            continue
+        try:
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                p = json.loads(fh.readline()).get("payload") or {}
+        except (OSError, ValueError, AttributeError):
+            continue
+        if p.get("id") == conversation and os.path.realpath(str(p.get("cwd") or "/")) in folders:
+            return "here"
+    return "elsewhere" if files else "missing"
+
+
+def conversation_usage(tool: str, conversation: str) -> dict | None:
+    f = conversation_file(tool, conversation)
+    return _cached(f, _read_claude if tool == "claude" else _read_codex) if f else None
 
 
 def total(row: dict) -> int:

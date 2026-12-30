@@ -154,6 +154,10 @@ CLIENT_DRIVE = [
                      "include_remote_control": {"type": "boolean", "description": "close it even though Remote Control is on (explicit)"}}, "required": ["id"]}},
     {"name": "restore_session", "description": "Brings a closed session back from History (my_profile lifecycle), with a new Brain key if it documented. start: true starts it again on its own conversation (fresh: true, a new one). Never one that runs (already_running).",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "start": {"type": "boolean"}, "fresh": {"type": "boolean"}}, "required": ["id"]}},
+    {"name": "resume_session", "description": "Brings back a Claude Code or Codex session whose terminal is gone (WSL or tmux crashed, or it was stopped): same id, folder, branch, worktree and profile, on its own conversation when the agent's log of it is found. Only if the owner allows you (my_profile lifecycle), in a repository ticked for you, at most your cap. check_only: true says whether it would go and changes nothing. One that runs is left alone (already_active). A refusal has a `code`, the `checks` and an `action`; when its conversation cannot be resumed (native_unavailable), tell the person before using mode: contextual, which starts a NEW conversation. `continuity` says whether the agent confirmed the conversation.",
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"},
+                     "mode": {"type": "string", "enum": ["native", "contextual"], "description": "native (default): its own conversation or nothing; contextual: a new conversation in the same session, told to read the Second Brain, its summary and git; refused while native is possible"},
+                     "check_only": {"type": "boolean", "description": "the checks only: nothing is started nor changed"}}, "required": ["id"]}},
     {"name": "cleanup_plan", "description": "A dry run of a cleanup (close, never delete): which sessions it would close and which it leaves, with each reason. Changes nothing. Filters as list_sessions; name at least idle_more_than_h, older_than_h or states. Returns plan_id, hash and the exact confirm phrase; the plan expires in ten minutes. Show it to the person before applying.",
      "inputSchema": {"type": "object", "properties": {
          "states": {"type": "array", "items": {"type": "string", "enum": ["running", "ended", "missing"]}},
@@ -247,7 +251,10 @@ class Engine:
                 return json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
             try:
-                return {"error": json.loads(e.read()).get("error", f"HTTP {e.code}")}
+                body = json.loads(e.read())
+                if body.get("code"):   # Loop 64: a structured refusal, whole: its code, its checks, what to do
+                    return body
+                return {"error": body.get("error", f"HTTP {e.code}")}
             except ValueError:
                 return {"error": f"HTTP {e.code}"}
 
@@ -454,6 +461,8 @@ def client_tool(eng, name, a):
                                                                   "include_remote_control": bool(a.get("include_remote_control"))})
     if name == "restore_session":
         return eng.call("POST", f"/client/sessions/{sid}/restore", {"start": bool(a.get("start")), "fresh": bool(a.get("fresh"))})
+    if name == "resume_session":   # Loop 64
+        return eng.call("POST", f"/client/sessions/{sid}/resume", {"mode": str(a.get("mode") or "native"), "check_only": bool(a.get("check_only"))})
     if name == "cleanup_plan":
         return eng.call("POST", "/client/cleanup/plan", {k: a[k] for k in ("states", "activity", "tool", "group", "name", "idle_more_than_h",
                                                                          "older_than_h", "mine", "include_remote_control") if k in a})

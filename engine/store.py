@@ -184,6 +184,11 @@ class Store:
                        "VALUES (?, ?, ?, ?, ?)", (sid, tool, conversation, now, now))
             return True
 
+    def forget_conversation(self, sid: str, conversation: str) -> None:
+        """Loop 64: a conversation that never took place (its launch failed): never one with a log."""
+        with closing(self._db()) as db, db:
+            db.execute("DELETE FROM conversations WHERE session_id = ? AND conversation = ?", (sid, conversation))
+
     def last_conversations(self, sids: list[str]) -> dict[str, str]:
         """Each of these sessions' most recent conversation, in one query (the list asks for all of them at once)."""
         if not sids:

@@ -10,8 +10,8 @@ Step by step, with screenshots of the app: the How-to guides
 [a session with everything on](../public/howto.html#chatgpt-strict) and
 [a new project](../public/howto.html#chatgpt-provision).
 
-**Counting the tools.** A client from outside at « Drives » (ChatGPT) sees **20** tools (16 before Loop 56, plus the
-4 governed-terminal tools); at « Reads », 4. An agent session sees **17** (a different list: cloud machines,
+**Counting the tools.** A client from outside at « Drives » (ChatGPT) sees **27** tools (26 before Loop 64, plus
+`resume_session`); at « Reads », 4. An agent session sees **17** (a different list: cloud machines,
 `restart_session`, no provisioning, no governed terminal), and the orchestrator 7 more. The lists are `CLIENT_READ`,
 `CLIENT_DRIVE`, `CLIENT_PROVISION`, `CLIENT_TERMINAL`, `TOOLS` and `ORCH_TOOLS` in `engine/mcp_agents.py`.
 
@@ -22,7 +22,7 @@ Agent Manager has **one MCP program with two faces**, and it is easy to mix them
 | Who | Claude Code and Codex sessions started by Agent Manager | a tool that runs elsewhere, such as ChatGPT through OpenAI's tunnel |
 | How it is started | given to every agent session, over stdio | `python3 …/engine/mcp_agents.py --client <id>`, started by OpenAI's `tunnel-client` on this computer |
 | Who it is | the session (`AGMGD_SESSION`) with the engine's token | the client, with its own key (`mcp-clients/<id>.token`, readable by you only; the engine keeps only its hash) |
-| Tools | 17, plus 7 for the orchestrator | 4 at level « Reads », 20 at level « Drives » |
+| Tools | 17, plus 7 for the orchestrator | 4 at level « Reads », 27 at level « Drives » |
 | Fences | writes to its own children only, at most 4 running under one root session, 2 levels deep, never more permissions than its parent | its level, its cap, the repositories you tick, its launch profile, provisioning and governed terminals off until you allow them |
 
 Both talk to the engine on `127.0.0.1:8790` only. **The engine decides**: the tool lists only say what may be
@@ -33,11 +33,11 @@ the servers you add in ⌁ MCP (`loop0` for one). Agent Manager gives them to se
 None of them is required: without the Second Brain or loop0, Agent Manager works the same, and the options that
 need them say so (or refuse, under `require`).
 
-## Clients from outside: the 26 tools
+## Clients from outside: the 27 tools
 
 A client is made in **◐ › Connect other tools › Clients from outside**. `tools/list` is computed from its level on
-every call: a « Reads » client sees 4 tools, a « Drives » client 26, a removed one none. The three provisioning
-tools, the four governed-terminal tools and the four lifecycle tools (Loop 57) are listed for every « Drives » client (so ChatGPT's cached tool list needs
+every call: a « Reads » client sees 4 tools, a « Drives » client 27, a removed one none. The three provisioning
+tools, the four governed-terminal tools and the five lifecycle tools (Loops 57 and 64) are listed for every « Drives » client (so ChatGPT's cached tool list needs
 no reconnection when you turn them on); the engine refuses them until you allow them (see below).
 
 | Tool | Level | Parameters (required in bold) | What it does, and its fence |
@@ -54,6 +54,7 @@ no reconnection when you turn them on); the engine refuses them until you allow 
 | `rotate_brain_key` | Drives | **`id`** | a new Brain key for one of its sessions that does not run; the old one revoked at once (Loop 58) |
 | `close_session` | Drives + lifecycle | **`id`**, `reason`, `include_remote_control` | stop + History, its Brain key revoked; refused with each protection; again: `already_archived` |
 | `restore_session` | Drives + lifecycle | **`id`**, `start`, `fresh` | out of History, a new Brain key; `start` resumes it on its conversation (`fresh`: a new one); never one that runs |
+| `resume_session` | Drives + lifecycle | **`id`**, `mode` (native, contextual), `check_only` | a session whose terminal is gone, back on its own conversation, checked before and after; one that runs: `already_active` (Loop 64, see [Resuming after a crash](#resuming-after-a-crash-resume_session-loop-64)) |
 | `cleanup_plan` | Drives + lifecycle | the filters of `list_sessions` (at least `idle_more_than_h`, `older_than_h` or `states`) | a dry run: `would_close`, `left_alone` with why, `plan_id`, `hash`, the `confirm` phrase; changes nothing; ten minutes |
 | `cleanup_apply` | Drives + lifecycle | **`plan_id`**, **`hash`**, **`confirm`** | closes the plan's sessions, each checked again (changed or protected now: skipped, with why); twice: `already_applied` |
 | `send_to_session` | Drives | **`id`**, **`text`** | its own sessions and those it holds on loan; words only: no slash command, no line starting with `!`, at most 8000 characters |
@@ -194,7 +195,7 @@ Owner, 2026-12-06: « Ne traite PAS stop comme delete ». The words, each idempo
 | Word | What happens | Kept | Back with |
 | --- | --- | --- | --- |
 | interrupt | Escape (Ctrl-C in a terminal): the current turn stops | everything; it keeps running | — |
-| stop | its terminal ends | record, conversation, Brain key, who/when/why | resume, `restore_session` with `start` |
+| stop | its terminal ends | record, conversation, Brain key, who/when/why | `resume_session`, or `restore_session` with `start` |
 | close | stop + History; its Brain key is revoked | record, conversation, summary | `restore_session` (a new Brain key) |
 | remove | deleted: the owner, in the app only | — | never through MCP |
 
@@ -226,6 +227,58 @@ cleanup_apply {"plan_id": "plan-…", "hash": "…", "confirm": "close 2 session
 ```
 
 Never through MCP: deleting a session, its files, a worktree or a branch, merging.
+
+## Resuming after a crash: `resume_session` (Loop 64)
+
+When WSL or tmux dies, every session is `missing`: its record, folder, branch and conversation are on disk, only its
+terminal is gone. `resume_session` brings **one** back. It uses the app's own Resume; what it adds is around it. The
+owner's guide: [RECOVERY.md](RECOVERY.md).
+
+```text
+resume_session {"id": "1a2b3c4d", "check_only": true}      → status: ready | contextual_only | not_ready, checks, branch
+resume_session {"id": "1a2b3c4d"}                          → status: resumed, continuity: verified, kept: {…}
+resume_session {"id": "1a2b3c4d"}                          → status: already_active (nothing done)
+```
+
+**Who.** The same switch as `restore_session`: **Lifecycle** on the client's card, off by default (listed, refused,
+`lifecycle_off`). It opens nothing new for a client that had it: `restore_session` with `start: true` could already
+start a missing session. It is stricter: the session's repository must be ticked for the client, its level within the
+client's cap, the number of running children within the limit; the orchestrator, a cloud machine and a session lent to
+another client are refused. Agents inside keep `restart_session`.
+
+**Checked first, changing nothing** (`checks`): its folder or worktree (there, listed by its repository, of the same
+repository), its branch (reported, never changed), Claude Code or Codex, tmux, its conversation, and an agent of it still
+running outside its terminal (seen by its command line: always for Claude Code, for Codex when it was itself resumed).
+Warnings do not stop it: git's `index.lock`, a secret no longer in the vault.
+
+**The same conversation, or it says no.** Its conversation is resumed only when the agent's own log of it is found for
+this folder. After the start, `continuity` says `verified` (the agent named that conversation: Claude Code does at its
+start, Codex at the end of its next turn), `unverified` (not said yet) or `different` (`same_conversation` is then false).
+`kept` compares folder, branch and profile before and after.
+
+**When it cannot** (`native_unavailable`), nothing is started. `mode: "contextual"`, asked for by name, starts a **new**
+conversation in the same session, told that it is new, to read the Second Brain (when the session has it), the summary it
+wrote and git, and to wait for instructions. It is refused (`native_possible`) while the real one can be resumed.
+
+**One start at a time.** The app's Resume and Restart, `restart_session`, `restore_session` and `resume_session` share
+one lock per session: calls at the same time open one terminal; the others answer `in_progress` or `already_active`.
+
+**A failed start is undone** (`launch_failed`): who stopped it and why, its last activity, what its agent last said and
+its conversations are as they were; the dead terminal is removed; `screen` (masked) says what the program printed.
+
+| `code` | Meaning |
+| --- | --- |
+| `lifecycle_off`, `not_yours`, `repo_not_allowed`, `above_cap`, `orchestrator`, `cloud`, `lent` | not allowed (403) |
+| `archived` | in History: `restore_session` first |
+| `worktree_not_ready`, `folder_not_ready`, `repo_not_ready`, `cli_not_ready`, `tmux_not_ready`, `process_not_ready` | a check failed; `action` says what the owner does |
+| `native_unavailable`, `native_possible` | see above |
+| `limit_reached` | too many children running under the same root |
+| `stopped_meanwhile` | stopped or closed while it started: left so |
+| `launch_failed` | undone (500) |
+| `no_conversation_tool`, `bad_mode` | a shell or a terminal; an unknown mode |
+
+A refusal is `{"error", "code", "action", …}`. Each call that acts or is refused is a line of `audit/lifecycle.jsonl`:
+who, the session, the result, the first 8 characters of the conversation; no screen, no path, no secret.
 
 ## Credentials by reference: `secrets`, `session_credentials`, `rotate_brain_key` (Loop 58)
 
@@ -433,7 +486,7 @@ stop_session {"id": "25935039", "reason": "done"} → {"stopped": [{"by_name": "
 | A « Reads » client | read sessions and screens, masked | anything else |
 | A « Drives » client | start Claude Code or Codex sessions in ticked repositories, at most its cap, within its profile; write to them in words; stop them; use sessions you lend it | shells, cloud machines, ports, other sessions, widening its profile |
 | A « Drives » client with provisioning | also make new private (or allowed public) repositories in your roots | take over anything that exists, delete, change a visibility, see a private key or gh's token |
-| A « Drives » client with lifecycle | close (stop + History) and restore its sessions, or yours if you chose it; clean up with a plan and a phrase | delete anything, close a protected session, another client's sessions |
+| A « Drives » client with lifecycle | close (stop + History), restore and resume its sessions, or yours if you chose it; clean up with a plan and a phrase | delete anything, close a protected session, another client's sessions |
 | A « Drives » client that opens terminals | run the programs you allowlisted, one at a time, without a shell, in the repositories you opened; press keys in an interactive one; read and stop its own terminals | a shell or an interpreter, a program off the list, a path outside the repository, a secret file, your shells, another session, changing the policy |
 
 Every fence is enforced by the engine behind the MCP server. A program that reads the engine's token on this computer

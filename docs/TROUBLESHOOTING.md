@@ -39,9 +39,14 @@ pgrep -af tunnel-client                       # the tunnel (and the shell that s
 What survives a restart: every session (tmux), every conversation, Brain keys, clients and their keys, repository
 keys, provisioning records. What a client asked while the engine was down was refused; it can ask again.
 
+## Every session is « missing » after WSL or tmux crashed
+
+Nothing is lost: the records, folders and conversations are on disk. See [RECOVERY.md](RECOVERY.md): **Resume** in the
+app, or `resume_session` for a client you allow.
+
 ## ChatGPT sees old tools, or too few
 
-- **4 tools instead of 16**: the client's level is « Reads ». Set it to « Drives » in its card, then refresh the
+- **4 tools instead of 27**: the client's level is « Reads ». Set it to « Drives » in its card, then refresh the
   tools on ChatGPT's side.
 - **No tool at all, or « revoked or unknown »**: the client was removed; make a new one and use its new command in
   the tunnel.

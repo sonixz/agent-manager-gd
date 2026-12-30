@@ -8936,7 +8936,7 @@ func _client_profile(c: Dictionary) -> Control:
 		life.set_item_metadata(life.item_count - 1, it[1])
 	var cur_life := str(p.get("lifecycle", "off"))
 	life.select(maxi(0, ["off", "own", "owner"].find(cur_life)))
-	life.tooltip_text = "Whether it may close sessions (stop + History, never delete), restore them and clean up with a plan it shows first. Protected sessions are never closed: busy, services, Remote Control, uncommitted or unpushed work, cloud machines, loans, the ones you keep."
+	life.tooltip_text = "Whether it may close sessions (stop + History, never delete), restore them, resume them after a crash and clean up with a plan it shows first. Protected sessions are never closed: busy, services, Remote Control, uncommitted or unpushed work, cloud machines, loans, the ones you keep."
 	life.item_selected.connect(func(i: int) -> void:
 		var m := str(life.get_item_metadata(i))
 		if m == "off":
@@ -8944,7 +8944,7 @@ func _client_profile(c: Dictionary) -> Control:
 			return
 		life.select(maxi(0, ["off", "own", "owner"].find(cur_life)))
 		var what := "the sessions it started (and theirs)" if m == "own" else "the sessions it started and YOUR sessions too (never another client's)"
-		_confirm("Let %s close %s? Closing stops a session and puts it in History, nothing is deleted; it can restore them and clean up with a plan it shows first and you confirm in words. Busy sessions, services, Remote Control, uncommitted or unpushed work, cloud machines, loans and the sessions you keep are never closed." % [who, what],
+		_confirm("Let %s close %s? Closing stops a session and puts it in History, nothing is deleted; it can restore them, resume them after a crash and clean up with a plan it shows first and you confirm in words. Busy sessions, services, Remote Control, uncommitted or unpushed work, cloud machines, loans and the sessions you keep are never closed." % [who, what],
 			func() -> void: _set_client_profile(cid, {"lifecycle": m}, "%s may close %s" % [who, "its sessions" if m == "own" else "its sessions and yours"])))
 	row.add_child(life)
 	box.add_child(row)

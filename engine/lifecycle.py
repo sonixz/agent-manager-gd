@@ -159,7 +159,7 @@ class Lifecycle:
         if client.get("level") != "drive":
             why = "this client may only read (level read)"
         elif mode == "off":
-            why = "the owner has not allowed this client to close, restore or clean up sessions (its card in Agent Manager: Lifecycle)"
+            why = "the owner has not allowed this client to close, restore, resume or clean up sessions (its card in Agent Manager: Lifecycle)"
         return {"on": not why, "mode": mode, "why": why,
                 "reaches": {"off": "nothing", "own": "the sessions you started and theirs",
                             "owner": "the sessions you started and theirs, and the owner's own sessions (never another client's)"}[mode],
@@ -239,7 +239,7 @@ class Lifecycle:
             if archived:
                 actions += ["restore", "restore_and_start"]
             elif ended:
-                actions += ["start"]
+                actions += ["start"] + (["resume"] if d.get("tool") in ("claude", "codex") else [])   # Loop 64
         g = self.git_state(d)
         return {"created": d.get("created", 0), "last_activity": la, "last_activity_source": src,
                 "age_h": round(max(0.0, now - float(d.get("created") or now)) / 3600, 1),
@@ -322,6 +322,10 @@ class Lifecycle:
                 "note": "stopped and put in History, nothing deleted: restore_session brings it back (with a new Brain key)"}
 
     def restore(self, sid: str, client: dict | None = None, start: bool = False, fresh: bool = False) -> dict:
+        with self.s.start_lock(sid):   # Loop 64: looked at and started under one lock
+            return self._restore(sid, client, start, fresh)
+
+    def _restore(self, sid: str, client: dict | None, start: bool, fresh: bool) -> dict:
         """Out of History; with start, it starts again on its conversation (fresh: a new one). Idempotent."""
         d = self.s.get(sid)
         who = self._who(client)
