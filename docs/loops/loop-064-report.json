@@ -1,0 +1,96 @@
+{
+ "schemaVersion": "loop0.report/1",
+ "projectId": "agent-manager-gd",
+ "loopId": "loop-064",
+ "summary": "A client the owner allows can bring back one Claude Code or Codex session after a WSL or tmux crash with resume_session: same id, folder, branch, worktree, profile and conversation, checked before and after, or a structured refusal that changes nothing. Proven on simulated crashes with stand-ins of the two programs; not yet tried with the real Claude Code, Codex or ChatGPT. On the worktree branch only.",
+ "delivered": [
+  "MCP tool resume_session (id, mode, check_only) for clients at Drives with Lifecycle allowed; listed and refused (lifecycle_off) otherwise, as close_session and restore_session",
+  "engine/recovery.py: access (ownership, ticked repository, cap, running-children limit, orchestrator, cloud, loans), preflight, launch through Sessions.resume, watch, rollback, structured refusals, audit in lifecycle.jsonl",
+  "The conversation is resumed only when the agent's own log is found for the session's folder; continuity: verified, unverified or different",
+  "mode: contextual, asked for by name and refused while the native way is possible: a new conversation told that it is new, sent to the Second Brain, its summary and git",
+  "One lock per session shared by Resume, Restart, restart_session, restore_session, resume_session, Stop, Archive and Remove",
+  "docs/RECOVERY.md (guide and controlled plan), docs/MCP.md, TROUBLESHOOTING, ARCHITECTURE, E2E-34 to E2E-38, CHANGELOG; the Lifecycle choice on a client's card now says it covers resuming"
+ ],
+ "changedFiles": [
+  "engine/recovery.py",
+  "engine/sessions.py",
+  "engine/lifecycle.py",
+  "engine/api.py",
+  "engine/mcp_agents.py",
+  "engine/store.py",
+  "engine/usage.py",
+  "app/scripts/main.gd",
+  "tests/python/test_loop64.py",
+  "docs/RECOVERY.md",
+  "docs/MCP.md",
+  "docs/TROUBLESHOOTING.md",
+  "docs/ARCHITECTURE.md",
+  "docs/E2E-VALIDATION.md",
+  "docs/loops/loop-064-mission.md",
+  "docs/loops/loop-064-report.json",
+  "CHANGELOG.md"
+ ],
+ "decisions": [
+  "Who gets the tool: clients only; agents inside keep restart_session, which now shares the lock but has no preflight (proposed, the owner decides): the backlog item is about ChatGPT; the owner decided restart_session for agents on 2026-11-16",
+  "Lifecycle off: listed and refused rather than hidden (proposed, the owner decides): the Loop 57 contract: ChatGPT's cached tool list needs no reconnection when the owner turns it on",
+  "Same switch as closing: no separate permission for resuming (proposed, the owner decides): restore_session with start: true could already start a missing session under it; resume_session is stricter",
+  "A missing worktree: refused with the command the owner may run, never recreated (proposed, the owner decides): work that was not committed cannot be brought back; the owner must know it"
+ ],
+ "tests": [
+  {
+   "command": "python3 -m unittest tests.python.test_loop64 (by class, TMUX* removed, private AGMGD_HOME and TMUX_TMPDIR)",
+   "result": "passed",
+   "notes": "20 tests: crash by SIGKILL of an isolated tmux server and its programs, then a new engine on the same data; Claude Code and Codex stand-ins; active, ten calls at once, each refusal, worktree missing or replaced, CLI and tmux missing, surviving process, failed launch, stop during a start, no secret in answers or audit"
+  },
+  {
+   "command": "Four protections removed one at a time in throw-away copies (lock, rollback, ticked repository, conversation log)",
+   "result": "passed",
+   "notes": "the matching test failed each time, as it should"
+  },
+  {
+   "command": "Full Python suite, by module and class, 8 at a time, on the committed code",
+   "result": "passed",
+   "notes": "414 tests (the number unittest discover finds), 1 skipped. A run before the last fix had 1 failure of 413: a stop by the owner seen before its note was written; a real race, fixed (Stop takes the same lock) and covered by its own test"
+  },
+  {
+   "command": "godot --headless --path app --import, then --script res://tools_setup_check.gd",
+   "result": "passed",
+   "notes": "220 passed, 0 failed, no script error. A first run without the class cache of this new worktree said « 200 passed, 0 failed » with script errors: that run does not count"
+  },
+  {
+   "command": "GitHub Actions « tests » on 5b11179, run 52812089927",
+   "result": "not_run",
+   "notes": "queued by GitHub when this was written"
+  },
+  {
+   "command": "Read-only inventory of the owner's tmux (agmgd) before and after",
+   "result": "passed",
+   "notes": "6 sessions, 6 panes, same pids; engine pid 328 not restarted; no real session resumed, 5519f5b2 included"
+  },
+  {
+   "command": "E2E-34 to E2E-37 through ChatGPT with the real Claude Code and Codex; E2E-38 after a real crash",
+   "result": "not_run",
+   "notes": "after merge and engine restart, each with the owner's OK, on throw-away sessions: docs/RECOVERY.md, « Trying it for real »"
+  },
+  {
+   "command": "The Lifecycle card's new words seen in the app",
+   "result": "not_run",
+   "notes": "a tooltip and a confirmation text changed; the script parses, no capture was made"
+  }
+ ],
+ "blockers": [],
+ "remainingWork": [
+  "E2E-34 to E2E-38 for real, with the owner.",
+  "What Claude Code asks when it resumes an old or large conversation was not seen: continuity then stays unverified until it is answered on its screen.",
+  "A Codex process that outlived its terminal is recognised only when it was itself resumed (its command line names nothing else of the session).",
+  "restart_session (agents inside) and restore_session with start: true still start without the preflight.",
+  "Website, Docs page and devlog for Loop 64: with push-main, if the owner merges.",
+  "Carried over from Loop 63: E2E-33, UI-63, E2E-24..32 through ChatGPT, UI-60..62."
+ ],
+ "recommendedNextSteps": [
+  "Owner review of the branch; confirm or change the four proposed decisions.",
+  "With the owner's OK: merge and push-main, engine restart per docs/UPDATE.md, then the controlled plan of docs/RECOVERY.md on throw-away sessions."
+ ],
+ "reportedAt": "2026-12-30",
+ "submittedBy": "Claude Code session 4293edac"
+}
